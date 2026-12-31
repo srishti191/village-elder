@@ -1,0 +1,6 @@
+# Everything about real children stays on this machine and is never published.
+# The whole folder is ignored, so a new child's folder is private from the start.
+/data/
+
+.DS_Store
+.env
