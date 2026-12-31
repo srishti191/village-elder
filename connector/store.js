@@ -2,6 +2,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { lockWith, newNumber, opens, validNumber } from './lock.js';
 import { milestoneText } from './milestones.js';
 
 const hash = (key) => createHash('sha256').update(key).digest('hex');
@@ -74,6 +75,18 @@ export function openStore(file) {
       data.people.push({ id: newId(), name, role, adds_tests: tests, ...(language ? { language } : {}), ...(weekly ? { weekly: { day: 0, time: '12:00' } } : {}), key_hash: hash(key) });
       store.save();
       return key;
+    },
+    // The number that opens the app for one person. Only a scrambled copy is kept. Two people
+    // can't share one, because the number says who they are.
+    setNumber(name, number) {
+      const p = data.people.find((x) => x.name.toLowerCase() === name.toLowerCase());
+      if (!p) throw new Error(`Nobody called ${name} has access.`);
+      const taken = (n) => data.people.some((x) => x !== p && opens(n, x.number));
+      if (number && (!validNumber(number) || taken(number))) throw new Error('Choose another six-digit number. It must not be too simple.');
+      while (!number || taken(number)) number = newNumber();
+      p.number = lockWith(number);
+      store.save();
+      return number;
     },
     removePerson(name) {
       const before = data.people.length;

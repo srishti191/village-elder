@@ -15,6 +15,7 @@ import { notify, sendDue, validSubscription } from './push.js';
 import { limitedArgs } from './helper-agent.js';
 import { listen } from './listen.js';
 import { onlyNames } from './local-ai.js';
+import { createLock } from './lock.js';
 import { checkMeals, EMERGENCY } from './rules.js';
 import { openStore } from './store.js';
 import { clashes, suitsAge } from './storytimes.js';
@@ -45,13 +46,15 @@ async function family(get = calendar, send, { ask, hear } = {}) {
   const app = createApp({ store, base, get, send, ask, hear });
   const clients = [];
   const join = async (name, role, options) => {
-    const key = store.addPerson(name, role, options);
+    const key = store.addPerson(name, role, options), number = store.setNumber(name);
+    const enter = (n, cookie = '') => app(new Request(`${base}/sign-in`, { method: 'POST', headers: { origin: base, cookie, 'content-length': '20' }, body: new URLSearchParams({ number: n }) }));
+    const opened = await enter(number), session = opened.headers.getSetCookie()[0].match(/^ve=([\w-]+)/)[1];
     const client = new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode: 'auto' } });
     await client.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${key}` } }, fetch: (u, i) => app(new Request(u, i)) }));
     clients.push(client);
     const call = async (tool, args) => { const r = await client.callTool({ name: tool, arguments: args }); return { bad: !!r.isError, text: r.content[0].text }; };
     const tools = async () => (await client.listTools()).tools.map((t) => t.name);
-    const web = (path, form, headers = { origin: base }) => app(new Request(base + path, { headers: { cookie: `ve=${key}`, ...(form ? headers : {}) }, ...(form ? { method: 'POST', body: new URLSearchParams(form) } : {}) }));
+    const web = (path, form, headers = { origin: base }) => app(new Request(base + path, { headers: { cookie: `ve=${session}`, ...(form ? headers : {}) }, ...(form ? { method: 'POST', body: new URLSearchParams(form) } : {}) }));
     const connectAgain = async () => {
       const c = new Client({ name: 'test', version: '1' }, { versionNegotiation: { mode: 'auto' } });
       await c.connect(new StreamableHTTPClientTransport(new URL(`${base}/mcp`), { requestInit: { headers: { authorization: `Bearer ${key}` } }, fetch: (u, i) => app(new Request(u, i)) }));
@@ -60,7 +63,7 @@ async function family(get = calendar, send, { ask, hear } = {}) {
       return text;
     };
     const state = async () => (await web('/state')).json();
-    return { key, client, call, tools, web, state, connectAgain };
+    return { key, number, enter, opened, session, client, call, tools, web, state, connectAgain };
   };
   const [mom, dad] = [await join('Mom', 'parent', { tests: true }), await join('Dad', 'parent', { weekly: true })];
   await mom.call('save_child', { name: 'Maya', birth_date: monthsAgo(40), allergies: ['egg'] });
@@ -194,7 +197,7 @@ test('each person gets their own reminder, once a day, on their own phone', asyn
   const f = await family(calendar, send);
   const phone = (n, host = 'web.push.apple.com') => ({ endpoint: `https://${host}/${n}`, keys: { p256dh: 'B'.repeat(87), auth: 'a'.repeat(22) } });
   const on = (p, s) => p.web('/reminders/on', s).then((r) => r.status);
-  const json = (p, s) => f.app(new Request(`${base}/reminders/on`, { method: 'POST', headers: { cookie: `ve=${p.key}`, origin: base, 'content-type': 'application/json' }, body: JSON.stringify(s) })).then((r) => r.status);
+  const json = (p, s) => f.app(new Request(`${base}/reminders/on`, { method: 'POST', headers: { cookie: `ve=${p.session}`, origin: base, 'content-type': 'application/json' }, body: JSON.stringify(s) })).then((r) => r.status);
   assert.equal(await on(f.nanny, { x: '1' }), 400);
   for (const h of ['localhost', '127.0.0.1', 'evil.example', 'push.apple.com.evil.example']) assert.equal(await json(f.nanny, phone('x', h)), 400, h);
   assert.ok(!validSubscription({ ...phone('x'), endpoint: 'http://web.push.apple.com/x' }));
@@ -230,7 +233,7 @@ test('someone talks, and the note is sorted, shown and can be undone', async () 
   const ask = async (q) => { asked.push(q.about); if (reply instanceof Error) throw reply; return q.shape.parse('question' in q.about ? { answer: 'She ate dal.', based_on: [], sources: [] } : reply); };
   let heard = 'Maya ate most of her dal and we are out of wipes';
   const f = await family(calendar, undefined, { ask, hear: async (audio, names) => { assert.ok(audio.length && names.includes('Maya')); return heard; } });
-  const voice = (length = 3) => f.app(new Request(`${base}/voice`, { method: 'POST', headers: { cookie: `ve=${f.nanny.key}`, origin: base, 'content-length': String(length) }, body: 'abc' }));
+  const voice = (length = 3) => f.app(new Request(`${base}/voice`, { method: 'POST', headers: { cookie: `ve=${f.nanny.session}`, origin: base, 'content-length': String(length) }, body: 'abc' }));
   const say = async (words) => { heard = words; return (await voice()).text(); };
   const note = async (p = f.nanny) => (await p.state()).talk.at(-1);
   const form = await (await f.nanny.web('/')).text();
@@ -475,15 +478,48 @@ test('a parent gets a private weekly summary of what they asked about', async ()
   await f.end();
 });
 
-test('a private link can be pasted, and the phone files load', async () => {
+test('the app asks for a number every time it is opened', async () => {
   const f = await family();
-  const paste = (key) => f.app(new Request(`${base}/sign-in`, { method: 'POST', headers: { origin: base, 'content-length': '80', 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ key }) }));
-  assert.equal((await paste(`${base}/join#${f.nanny.key}`)).status, 303);
-  assert.equal((await paste('nope')).status, 401);
-  for (const p of ['/manifest.json', '/sw.js', '/icon.png', '/ui.js']) assert.equal((await f.app(new Request(base + p))).status, 200);
-  assert.ok(!(await (await f.app(new Request(`${base}/manifest.json`))).text()).includes('join'));
-  assert.ok((await (await f.nanny.web('/manifest.json')).text()).includes(`/join#${f.nanny.key}`));
+  const at = (path, cookie = '', more = {}) => f.app(new Request(base + path, { headers: { cookie, ...more } }));
+  // The first page after the number is the app. Opening the address again asks again.
+  const mine = `ve=${f.nanny.session}`;
+  assert.ok((await (await at('/', mine)).text()).includes('Tap and talk'));
+  assert.equal((await at('/state', mine)).status, 200);
+  const again = await at('/', mine);
+  assert.equal(again.status, 401);
+  assert.ok((await again.text()).includes('Enter your number'));
+  assert.equal((await at('/state', mine)).status, 401);
+  // Neither the old links nor Claude's key open the app.
+  assert.equal((await at('/state', `ve=${f.nanny.key}`)).status, 401);
+  assert.equal((await at('/join')).headers.get('location'), '/');
+  // The number says who it is, and it isn't kept in a form anyone could read.
+  const next = await f.nanny.enter(f.dad.number), [session, phone] = next.headers.getSetCookie().map((c) => c.split(';')[0]);
+  assert.equal((await (await at('/state', session)).json()).me.name, 'Dad');
+  assert.ok(next.headers.getSetCookie().every((c) => /HttpOnly; SameSite=Strict/.test(c)) && !/Max-Age/.test(next.headers.getSetCookie()[0]));
+  assert.ok(!JSON.stringify(f.store.data.people).includes(f.dad.number));
+  // A new number closes the app wherever the old one opened it.
+  const fresh = f.store.setNumber('Dad');
+  assert.equal((await at('/state', session)).status, 401);
+  assert.equal((await f.nanny.enter(f.dad.number, phone)).status, 401);
+  assert.throws(() => f.store.setNumber('Dad', f.mom.number));
+  for (const n of ['123456', '111111', '12345']) assert.throws(() => f.store.setNumber('Dad', n));
+  // Ten wrong tries stop every new phone for the day, but not a phone the family has used.
+  const wrong = [f.mom.number, f.nanny.number, fresh].includes('480215') ? '480216' : '480215';
+  for (let i = 0; i < 10; i++) assert.equal((await f.nanny.enter(wrong)).status, 401);
+  assert.equal((await f.nanny.enter(fresh)).status, 429);
+  assert.equal((await f.nanny.enter(fresh, phone)).status, 303);
+  for (const p of ['/manifest.json', '/sw.js', '/icon.png', '/ui.js']) assert.equal((await at(p)).status, 200);
   await f.end();
+});
+
+test('the app locks after a quarter of an hour away', () => {
+  let t = Date.now();
+  const store = openStore();
+  store.addPerson('Mom', 'parent');
+  const lock = createLock(store, () => t), { token } = lock.enter(store.setNumber('Mom'));
+  t += 14 * 60_000; assert.equal(lock.who(token).name, 'Mom');
+  t += 14 * 60_000; assert.equal(lock.who(token).name, 'Mom');
+  t += 16 * 60_000; assert.equal(lock.who(token), undefined);
 });
 
 test('strangers, removed people and other sites are kept out', async () => {
@@ -495,10 +531,7 @@ test('strangers, removed people and other sites are kept out', async () => {
   assert.equal(f.store.data.updates.length, 1);
   for (const p of ['/', '/state', `/week/${id}`, '/mcp']) assert.equal((await f.app(new Request(base + p))).status, 401, p);
   assert.equal((await f.app(new Request(base, { headers: { host: 'evil.example' } }))).status, 403);
-  const signIn = (key, length = 60) => f.app(new Request(`${base}/sign-in`, { method: 'POST', headers: { origin: base, 'content-type': 'application/json', 'content-length': String(length) }, body: JSON.stringify({ key }) }));
-  assert.equal((await signIn('x'.repeat(900), 910)).status, 413);
-  assert.equal((await signIn('wrong')).status, 401);
-  assert.match((await signIn(f.nanny.key)).headers.get('set-cookie'), /HttpOnly; SameSite=Strict/);
+  assert.equal((await f.app(new Request(`${base}/sign-in`, { method: 'POST', headers: { origin: base, 'content-length': '910' }, body: 'x'.repeat(910) }))).status, 413);
   const list = (headers) => f.app(new Request(`${base}/mcp`, { method: 'POST', headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers }, body: '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}' })).then((r) => r.status);
   for (const h of [{ authorization: f.nanny.key }, { authorization: `Bearer ${f.nanny.key}` }, { 'x-api-key': f.nanny.key }]) assert.equal(await list(h), 200);
   for (const h of [{ authorization: 'Bearer ' }, { 'x-api-key': 'wrong' }]) assert.equal(await list(h), 401);
@@ -600,7 +633,8 @@ test("a helper's Claude can't be given more than Village Elder", () => {
 
 test('a recording arrives over the network undamaged', async () => {
   const store = openStore();
-  const key = store.addPerson('Mom', 'parent');
+  store.addPerson('Mom', 'parent');
+  const number = store.setNumber('Mom');
   let heard;
   const server = await new Promise((ok) => { const s = listen((req) => app(req), 0, () => ok(s)); });
   const url = `http://localhost:${server.address().port}`;
@@ -610,10 +644,13 @@ test('a recording arrives over the network undamaged', async () => {
     const post = (cookie) => fetch(`${url}/voice`, { method: 'POST', headers: { origin: url, cookie }, body: audio });
     assert.equal((await post('ve=wrong').catch(() => ({ status: 401 }))).status, 401);
     assert.equal(heard, undefined);
-    assert.equal((await post(`ve=${key}`)).status, 200);
+    const cookies = (await fetch(`${url}/sign-in`, { method: 'POST', redirect: 'manual', headers: { origin: url }, body: new URLSearchParams({ number }) })).headers.getSetCookie();
+    assert.deepEqual(cookies.map((c) => c.slice(0, 3)), ['ve=', 'vd=']);
+    const cookie = cookies[0].split(';')[0];
+    assert.equal((await post(cookie)).status, 200);
     assert.ok(heard.equals(audio));
     assert.equal((await fetch(`${url}/mcp`)).status, 401);
-    assert.equal((await fetch(`${url}/state`, { headers: { cookie: `ve=${key}` } })).status, 200);
+    assert.equal((await fetch(`${url}/state`, { headers: { cookie } })).status, 200);
   } finally { server.close(); server.closeAllConnections(); }
 });
 
@@ -729,8 +766,8 @@ test('daily reminders are ticked once, plans are shown, and private ones stay pr
 
 test('library books are listed until someone takes them back', async () => {
   const f = await family();
-  const out = await f.nanny.web('/sign-out', {});
-  assert.match(out.headers.get('set-cookie'), /^ve=;.*Max-Age=0/);
+  await f.dad.web('/sign-out', {});
+  assert.equal((await f.dad.web('/state')).status, 401);
   const books = async () => (await f.nanny.state()).loans.map((x) => [x.title, x.author, x.due]);
   f.store.addLoans([{ title: 'Baby animals', author: 'A. One', due: '2027-01-03' }, { title: 'Baby Animals', author: 'B. Two', due: '2027-01-02' }]);
   assert.deepEqual(await books(), [['Baby Animals', 'B. Two', '2027-01-02'], ['Baby animals', 'A. One', '2027-01-03']]);

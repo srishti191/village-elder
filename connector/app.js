@@ -3,25 +3,24 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createMcpHandler } from '@modelcontextprotocol/server';
 import { answerQuestions } from './elder.js';
+import { createLock } from './lock.js';
 import { addNote, notesFor, sortNotes, undoNote } from './organise.js';
 import { STATUSES } from './milestones.js';
-import { appPage, joinPage, renderAbout, renderWeek, signedOutPage, weeklyPage } from './page.js';
+import { appPage, lockPage, renderAbout, renderWeek, weeklyPage } from './page.js';
 import { defaultReminder, notify, validSubscription } from './push.js';
 import { stateFor, translateNew } from './state.js';
 import { buildServer, localTime } from './tools.js';
 
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const ICON = readFileSync(new URL('./icon.png', import.meta.url));
-// The Home Screen icon opens this person's own link, so that they stay signed in.
-const manifest = (key) => JSON.stringify({ name: 'Village Elder', short_name: 'Village', id: '/', start_url: key ? `/join#${key}` : '/', scope: '/', display: 'standalone', background_color: '#f5f1e9', theme_color: '#f5f1e9', icons: [{ src: '/icon.png', sizes: '512x512', type: 'image/png' }] });
+const MANIFEST = JSON.stringify({ name: 'Village Elder', short_name: 'Village', id: '/', start_url: '/', scope: '/', display: 'standalone', background_color: '#f5f1e9', theme_color: '#f5f1e9', icons: [{ src: '/icon.png', sizes: '512x512', type: 'image/png' }] });
 const SW_JS = `addEventListener('push',e=>{const d=e.data.json();e.waitUntil(registration.showNotification(d.title,{body:d.body,icon:'/icon.png',data:d.url,tag:d.tag}))});
 addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.openWindow(e.notification.data))});`;
 const UI_JS = readFileSync(new URL('./ui.js', import.meta.url));
-const JOIN_JS = `const k=location.hash.slice(1)||'';history.replaceState(null,'','/join');
-fetch('/sign-in',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:k})}).then(r=>{if(r.ok)location.replace('/');else document.querySelector('p').textContent='This link no longer works. Ask a parent for a new one.'});`;
 
 export function createApp({ store, base, get, send: deliver, ask, hear }) {
   const home = new URL(base);
+  const lock = createLock(store);
   const mcp = createMcpHandler(({ authInfo }) => buildServer({ store, get, person: authInfo.extra.person, pageUrl: (c) => `${base}/week/${c.id}` }));
   const send = (body, status = 200, headers = {}) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff', 'content-security-policy': CSP, ...(home.protocol === 'https:' ? { 'strict-transport-security': 'max-age=31536000' } : {}), ...headers } });
   // Answers don't hold up the translations, or the other way round.
@@ -44,33 +43,42 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
       if (!person) return new Response('Sign in first', { status: 401, headers: { 'www-authenticate': 'Bearer' } });
       return mcp.fetch(req, { authInfo: { token: key, clientId: person.id, scopes: [], extra: { person } } });
     }
-    if (url.pathname === '/join') return send(joinPage());
-    if (url.pathname === '/join.js') return send(JOIN_JS, 200, { 'content-type': 'text/javascript' });
+    if (url.pathname === '/join') return go('/'); // Private links were used until 31 December 2026.
     if (url.pathname === '/sw.js') return send(SW_JS, 200, { 'content-type': 'text/javascript' });
     if (url.pathname === '/ui.js') return send(UI_JS, 200, { 'content-type': 'text/javascript' });
-    if (url.pathname === '/manifest.json') { const key = req.headers.get('cookie')?.match(/(?:^|; )ve=([\w-]+)/)?.[1]; return send(manifest(store.person(key) && key), 200, { 'content-type': 'application/manifest+json' }); }
+    if (url.pathname === '/manifest.json') return send(MANIFEST, 200, { 'content-type': 'application/manifest+json' });
     if (url.pathname === '/icon.png') return send(ICON, 200, { 'content-type': 'image/png', 'cache-control': 'max-age=86400' });
     // Browsers always send Origin with these, so its absence means something else is calling.
     if (req.method === 'POST' && !origin) return send('Not allowed', 403);
+    const cookie = (name) => req.headers.get('cookie')?.match(new RegExp(`(?:^|; )${name}=([\\w-]+)`))?.[1];
+    const keep = (name, value, more = '') => `${name}=${value}; Path=/; HttpOnly; SameSite=Strict${more}${home.protocol === 'https:' ? '; Secure' : ''}`;
+    // The log says who came in and when someone was stopped. It never holds a number.
+    const log = (what) => console.log(`${localTime()} ${what} (${(req.headers.get('user-agent') || '').match(/iPhone|iPad|Android|Macintosh|Windows/)?.[0] || 'other'})`);
     if (url.pathname === '/sign-in' && req.method === 'POST') {
-      // Anyone can reach this, so read only something the size of a key.
-      if (!(Number(req.headers.get('content-length')) <= 500)) return send('Too large', 413);
-      const typed = !req.headers.get('content-type')?.includes('json');
-      const raw = typed ? (await req.formData().catch(() => new FormData())).get('key') : (await req.json().catch(() => ({}))).key;
-      // A Home Screen app starts signed out, so its page accepts the whole link or just the key.
-      const key = typeof raw === 'string' ? raw.trim().split('#').pop() : '';
-      if (!store.person(key)) return typed ? send(signedOutPage(true), 401) : send('No', 401);
-      return send(null, typed ? 303 : 204, { ...(typed ? { location: '/' } : {}), 'set-cookie': `ve=${key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000${home.protocol === 'https:' ? '; Secure' : ''}` });
+      // Anyone can reach this, so read only something the size of a number.
+      if (!(Number(req.headers.get('content-length')) <= 200)) return send('Too large', 413);
+      const got = lock.enter(String((await req.formData().catch(() => new FormData())).get('number') || '').replace(/\D/g, ''), cookie('vd'));
+      if (!got.person) { log(got.wait ? 'Too many wrong numbers' : 'A wrong number was entered'); return send(lockPage(got.wait ? 'wait' : 'wrong'), got.wait ? 429 : 401); }
+      log(`${got.person.name} entered their number`);
+      const headers = new Headers({ location: '/', 'cache-control': 'no-store' });
+      headers.append('set-cookie', keep('ve', got.token));
+      if (got.phone) headers.append('set-cookie', keep('vd', got.phone, '; Max-Age=31536000'));
+      return new Response(null, { status: 303, headers });
     }
 
-    const person = store.person(req.headers.get('cookie')?.match(/(?:^|; )ve=([\w-]+)/)?.[1]);
-    // The log says who opened the app, or that a visitor was stopped here. It never holds a key.
-    if (url.pathname === '/') console.log(`${localTime()} ${person ? `${person.name} opened the app` : 'A visitor without a key saw only the sign-in page'} (${(req.headers.get('user-agent') || '').match(/iPhone|iPad|Android|Macintosh|Windows/)?.[0] || 'other'})`);
-    if (!person) return send(signedOutPage(), 401);
-    if (url.pathname === '/sign-out' && req.method === 'POST') return send(null, 204, { 'set-cookie': `ve=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${home.protocol === 'https:' ? '; Secure' : ''}` });
+    const session = cookie('ve'), person = lock.who(session);
+    if (url.pathname === '/' && req.method === 'GET') {
+      // Coming back from one of the app's own pages is not opening it again.
+      const back = /^\/(weekly|week\/|about\/)/.test(req.headers.get('referer')?.startsWith(`${home.origin}/`) ? new URL(req.headers.get('referer')).pathname : '');
+      if (person && (lock.first(session) || back)) return send(appPage());
+      lock.leave(session);
+      log('Someone opened the address and was asked for a number');
+      return send(lockPage(), 401);
+    }
+    if (!person) return send(lockPage(), 401);
+    if (url.pathname === '/sign-out' && req.method === 'POST') { lock.leave(session); return send(null, 204); }
     // The record may be read again while a request arrives, so find the person in the newest one before changing them.
     const me = () => store.data.people.find((p) => p.id === person.id) || person;
-    if (url.pathname === '/' && req.method === 'GET') return send(appPage());
     if (['/check-in', '/shopping', '/reminders'].includes(url.pathname) && req.method === 'GET') return go('/');
     if (url.pathname === '/state' && req.method === 'GET') {
       const body = JSON.stringify(stateFor(store, person));

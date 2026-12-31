@@ -16,7 +16,7 @@ export function listen(app, port, ready) {
       if (body && req.headers['content-length'] === undefined) { res.writeHead(411, { connection: 'close' }).end(); return; }
       const answer = await app(new Request(`http://${req.headers.host || 'localhost'}${req.url}`, { method: req.method, headers, ...(body ? { body, duplex: 'half' } : {}) }));
       const reply = Buffer.from(await answer.arrayBuffer());
-      res.writeHead(answer.status, { ...Object.fromEntries(answer.headers), ...(body && !req.complete ? { connection: 'close' } : {}) }).end(reply);
+      res.writeHead(answer.status, { ...Object.fromEntries(answer.headers), ...(answer.headers.getSetCookie().length ? { 'set-cookie': answer.headers.getSetCookie() } : {}), ...(body && !req.complete ? { connection: 'close' } : {}) }).end(reply);
     } catch (e) {
       console.error('A request failed:', e.message.slice(0, 200));
       if (!res.headersSent) res.writeHead(400, { connection: 'close' });
