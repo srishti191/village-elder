@@ -20,6 +20,9 @@ const run = (command, args, { input, ...options } = {}) => new Promise((resolve,
   child.stdin.end(input);
 });
 
+// Given silence, a speech model may just repeat the names it was told to expect.
+export const onlyNames = (words, names) => !/\p{L}/u.test(names.reduce((left, n) => left.replaceAll(new RegExp(`(?<!\\p{L})${n.replace(/[^\p{L}\s'-]/gu, '.')}(?!\\p{L})`, 'giu'), ''), words));
+
 // The recording is deleted as soon as it has been turned into words.
 export async function transcribe(audio, names = [], language) {
   const dir = mkdtempSync(join(tmpdir(), 'village-'));
@@ -28,7 +31,8 @@ export async function transcribe(audio, names = [], language) {
     writeFileSync(at('in'), audio, { mode: 0o600 });
     writeFileSync(at('names.txt'), names.join('\n'));
     await run('ffmpeg', ['-v', 'error', '-protocol_whitelist', 'file', '-format_whitelist', 'matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,ogg,wav', '-i', at('in'), '-t', '900', '-vn', '-ac', '1', '-ar', '16000', at('voice.wav')]);
-    return (await run('handy-transcribe', [...(language === 'Spanish' ? ['-m', 'Qwen3-ASR-0.6B', '-l', 'es'] : ['-m', 'parakeet-unified-en-0.6b']), ...(names.length ? ['--custom-words', at('names.txt')] : []), at('voice.wav')])).trim();
+    const words = (await run('handy-transcribe', [...(language === 'Spanish' ? ['-m', 'Qwen3-ASR-0.6B', '-l', 'es'] : ['-m', 'parakeet-unified-en-0.6b']), ...(names.length ? ['--custom-words', at('names.txt')] : []), at('voice.wav')])).trim();
+    return onlyNames(words, names) ? '' : words;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 

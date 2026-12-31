@@ -96,6 +96,26 @@ export function openStore(file) {
       store.save();
       return true;
     },
+    // Appointments and other dated plans, soonest first. Past ones stop showing the next day.
+    comingUp: (person, today) => (data.coming_up || [])
+      .filter((x) => x.start.slice(0, 10) >= today && (person.role === 'parent' || !x.parents_only))
+      .sort((a, b) => a.start.localeCompare(b.start)),
+    addComingUp(person, { child_ids, what, start, arrive_by, where = '', parents_only = false }) {
+      const same = (data.coming_up || []).find((x) => x.start === start && x.what.toLowerCase() === what.toLowerCase() && x.child_ids.join() === child_ids.join());
+      if (same) return null;
+      const x = { id: newId(), child_ids, what, start, ...(arrive_by ? { arrive_by } : {}), where, by: person.name, by_id: person.id, parents_only: person.role === 'parent' && parents_only };
+      (data.coming_up ||= []).push(x);
+      store.save();
+      return x;
+    },
+    // A parent can cancel anything. A nanny can cancel only what they added.
+    removeComingUp(person, id) {
+      const x = (data.coming_up || []).find((y) => y.id === id);
+      if (!x || (person.role !== 'parent' && x.by_id !== person.id)) return null;
+      data.coming_up = data.coming_up.filter((y) => y !== x);
+      store.save();
+      return x;
+    },
     // What one parent wants to hear about each week. Nobody else sees the list.
     addTopics(person, texts) {
       const p = data.people.find((x) => x.id === person.id);

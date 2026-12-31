@@ -38,6 +38,8 @@ export const TOPICS = ['Food', 'Poop', 'Pee and potty', 'Sleep', 'Story time', '
 const say = (value) => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 1) }] });
 const refuse = (text) => ({ ...say(text), isError: true });
 export const localTime = (d = new Date()) => `${localDate(d)}T${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+// 2026-02-31 looks right but isn't a day.
+export const realTime = (s) => /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(s) && !Number.isNaN(Date.parse(s)) && localTime(new Date(s)) === s;
 const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 export const summaries = (c) => (c.tests || []).filter((t) => t.for_everyone).map((t) => ({ date: t.date, summary: t.for_everyone }));
@@ -179,12 +181,27 @@ export function buildServer({ store, person, pageUrl, get }) {
       from.setDate(from.getDate() - days + 1);
       const updates = store.updatesFor(person, c.id).filter((u) => u.when >= localDate(from) || u.topic === 'Likes and dislikes').slice(0, 300)
         .map(({ id, when, topic, text, by, amount, parents_only }) => ({ id, when, topic, text, amount, by, ...(parents_only ? { parents_only } : {}) }));
-      return say({ now: localTime(), name: c.name, age: ageText(c.birth_date), birth_date: c.birth_date, allergies: c.allergies, growth: c.growth || [], care_guide: c.care || [], busy_times: c.busy || [], test_results: parent ? c.tests || [] : summaries(c), updates, current_plan: c.plan, page: pageUrl(c) });
+      return say({ now: localTime(), name: c.name, age: ageText(c.birth_date), birth_date: c.birth_date, allergies: c.allergies, growth: c.growth || [], care_guide: c.care || [], busy_times: c.busy || [], test_results: parent ? c.tests || [] : summaries(c), coming_up: store.comingUp(person, localDate()).filter((x) => x.child_ids.includes(c.id)), updates, current_plan: c.plan, page: pageUrl(c) });
     });
 
   tool('remove_update', 'Remove an update', `Delete an update that was wrong. ${parent ? 'Parents can remove any update.' : 'You can remove only updates this person added.'} To correct one, remove it and add it again.`,
     { id: z.string() }, { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     async ({ id }) => (store.removeUpdate(person, id) ? say('Removed.') : refuse('That update does not exist, or this person cannot remove it.')));
+
+  tool('add_coming_up', 'Add an appointment', 'Save something with a future date, such as a doctor visit or a school event. Everyone sees it in the app. Add one for each child when each has their own appointment.',
+    { children: z.array(child).min(1).max(8), what: short.describe('Such as "Well visit with Dr. Lee"'), start: z.string().regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/).describe('Local date and time as YYYY-MM-DDTHH:MM'), arrive_by: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), where: z.string().trim().max(200).optional(), ...(parent ? { parents_only: z.boolean().optional().describe('True hides it from the nanny. Use it only when a parent asks.') } : {}) },
+    { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async ({ children, start, ...rest }) => {
+      const found = children.map((n) => store.find(n));
+      if (found.includes(undefined)) return missing(children[found.indexOf(undefined)]);
+      if (!realTime(start) || start < localTime()) return refuse('Check the date. It has to be in the future.');
+      const x = store.addComingUp(person, { child_ids: [...new Set(found.map((c) => c.id))], start, ...rest });
+      return say(x ? `Saved. Id: ${x.id}` : 'That is already saved.');
+    });
+
+  tool('remove_coming_up', 'Remove an appointment', `Take off something that was cancelled. If it moved, remove it and add it again. ${parent ? 'Parents can remove any.' : 'You can remove only what this person added.'} look_up_child gives the ids.`,
+    { id: z.string() }, { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    async ({ id }) => (store.removeComingUp(person, id) ? say('Removed.') : refuse('That does not exist, or this person cannot remove it.')));
 
   tool('add_to_shopping_list', 'Add to the shopping list', 'Add things that need to be ordered or bought. The parents see them together and can order everything at once.',
     { items: z.array(z.object({ item: short.describe('Such as "Diapers for Maya"'), details: short.optional().describe('Brand, size or amount, only if it was said'), urgent: z.boolean().default(false).describe('True only if it will run out within about two days') })).min(1).max(30) },

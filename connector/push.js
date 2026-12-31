@@ -20,7 +20,7 @@ export function pushKeys(store) {
 
 // A parent who gets the weekly summary isn't also asked for an update every day.
 export const defaultReminder = (person) => (person.role === 'nanny' ? { time: '15:00', days: [1, 2, 3, 4, 5] } : { time: '20:00', days: person.weekly ? [] : [0, 1, 2, 3, 4, 5, 6] });
-const CHECK_IN = { title: 'How was the day?', body: 'Tap, then just talk. Village Elder will sort it out.', url: '/check-in', tag: 'check-in' };
+const CHECK_IN = { title: 'How was the day?', body: 'Tap, then just talk. Village Elder will sort it out.', url: '/', tag: 'check-in' };
 const CHECK_IN_SPANISH = { ...CHECK_IN, title: '¿Cómo estuvo el día?', body: 'Toca y cuéntalo con tus palabras. Village Elder lo organiza.' };
 
 // The text appears on a locked screen, so it never says anything about a child.

@@ -7,6 +7,8 @@ Parents and a nanny share one record of the children. Each person signs in separ
 | Add meals, illness, poops, outings and other updates | Yes | Yes |
 | See allergies, growth, care instructions and the week's plan | Yes | Yes |
 | Add a height, a weight or an allergy | Yes | Yes |
+| Add appointments and see them | Yes | Yes |
+| Cancel appointments | Any | Only their own |
 | Add to the shopping list and see it | Yes | Yes |
 | Mark things as ordered | Yes | No |
 | Remove an allergy | Yes | No |
@@ -40,11 +42,13 @@ Start the program with `npm start`. To connect Claude Code, run:
 
 ## People talk, and the program sorts
 
-Nobody has to choose a category or fill in a field, and no page should ever ask them to. A person taps one button and says how the day went, or types it. The words are saved first and sorted afterwards, so a failure never loses them. The page then shows what was saved, with one button to undo it. It asks at most one question, and only when a child's health or safety depends on the answer.
+The app is a private web page that anyone with access can save to their phone's Home Screen. One large microphone button is on every screen, and the tabs are only for reading: today for everyone, and one tab for each child. It has no fields, and no screen should ever add one.
 
-`record.js` records on the phone. `local-ai.js` turns the recording into words on this computer, deletes the recording, and sends the words to Claude. Claude has no tools there and can only return a list in a fixed shape, which `organise.js` checks before saving. Only the speaker can see their exact words, which are deleted after a week.
+People use the same button to say what happened, add or cancel an appointment, ask for something to be bought, ask a question, correct a mistake or move their reminder. Parents can also give lasting instructions and say what they have ordered. The words are saved first and sorted afterwards, so a failure never loses them. The app then shows what was saved, with one button to undo it. It asks at most one question, and only when a child's health or safety depends on the answer. Open screens update by themselves every few seconds.
 
-This needs `ffmpeg`, `handy-transcribe` and a signed-in `claude` command on the computer. Add the word `spanish` when giving someone access, and Village Elder listens and replies in Spanish but saves in English. The pages themselves are still in English.
+`ui.js` runs on the phone and `state.js` decides what each person sees. `listen.js` receives the recording. `local-ai.js` turns it into words on this computer, deletes it and sends the words to Claude. Claude has no tools there and can only answer in a fixed shape, which `organise.js` checks before saving. Only the speaker can see their exact words, which are deleted after a week.
+
+This needs `ffmpeg`, `handy-transcribe` and a signed-in `claude` command on the computer. Add the word `spanish` when giving someone access, and Village Elder listens and replies in Spanish but saves in English. Their app is in that language too, using translations that are made once and kept.
 
 ## A helper's own agent
 
@@ -52,11 +56,11 @@ This needs `ffmpeg`, `handy-transcribe` and a signed-in `claude` command on the 
 
 ## The weekly summary
 
-A parent can ask for a weekly summary of the things they care about, which arrives on Sundays at noon unless they change it. They say what they want to know, either on the Your week page or to Claude. `weekly.js` answers from the family's records only, and says so when the records don't have the answer. Add the word `weekly` when giving a parent access to turn it on from the start.
+A parent can ask for a weekly summary of the things they care about, which arrives on Sundays at noon unless they change it. They say what they want to know, in the app or to Claude. `weekly.js` answers from the family's records only, and says so when the records don't have the answer. Add the word `weekly` when giving a parent access to turn it on from the start.
 
 ## Reminders
 
-Each person can turn on phone notifications on the Reminders page and choose their own time and days. The nanny starts with 3 PM on weekdays, and parents with 8 PM every day. The notification opens the page where they talk. It never mentions a child, because it appears on a locked screen. On an iPhone, the page has to be saved to the Home Screen first.
+Each person can turn on phone notifications in the app, and change the time by saying so. The nanny starts with 3 PM on weekdays, and parents with 8 PM every day. The notification opens the app. It never mentions a child, because it appears on a locked screen. On an iPhone, the page has to be saved to the Home Screen first.
 
 `push.js` sends them through Apple's, Google's, Mozilla's or Microsoft's notification service, using the `web-push` package. The times follow the clock of the computer that runs the program.
 

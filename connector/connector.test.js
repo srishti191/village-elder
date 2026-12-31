@@ -6,9 +6,12 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createApp } from './app.js';
-import { forgetOldNotes, sortNotes } from './organise.js';
+import { addNote, forgetOldNotes, sortNotes } from './organise.js';
+import { translateNew } from './state.js';
 import { notify, sendDue, validSubscription } from './push.js';
 import { limitedArgs } from './helper-agent.js';
+import { listen } from './listen.js';
+import { onlyNames } from './local-ai.js';
 import { checkMeals, EMERGENCY } from './rules.js';
 import { openStore } from './store.js';
 import { localTime } from './tools.js';
@@ -50,7 +53,8 @@ async function family(get = calendar, send, { ask, hear } = {}) {
       await c.close();
       return text;
     };
-    return { key, client, call, tools, web, connectAgain };
+    const state = async () => (await web('/state')).json();
+    return { key, client, call, tools, web, state, connectAgain };
   };
   const [mom, dad] = [await join('Mom', 'parent', { tests: true }), await join('Dad', 'parent', { weekly: true })];
   await mom.call('save_child', { name: 'Maya', birth_date: monthsAgo(40), allergies: ['egg'] });
@@ -64,14 +68,18 @@ test('three people share one memory', async () => {
   await f.nanny.call('add_update', { children: ['Maya'], topic: 'Food', text: 'Ate all her lentils.' });
   await f.dad.call('add_update', { children: ['maya', 'Leo'], topic: 'Story time', text: 'Went to Maple.' });
   const id = f.store.find('Leo').id;
-  assert.equal((await f.nanny.web('/add', { child: id, for: id, topic: 'Poop', text: 'Soft <b>poop</b>', when: `${today}T09:15` })).status, 303);
+  await f.nanny.call('add_update', { children: ['Leo'], topic: 'Poop', text: 'Soft <b>poop</b>', when: `${today}T00:01` });
   const maya = JSON.parse((await f.mom.call('look_up_child', { child: 'Maya' })).text);
   assert.match(f.nanny.client.getInstructions(), /children: Maya, Leo/);
   assert.deepEqual(maya.updates.map((u) => u.by).sort(), ['Dad', 'Rosa']);
   const leo = JSON.parse((await f.dad.call('look_up_child', { child: 'Leo' })).text);
   assert.deepEqual(leo.updates.map((u) => u.topic).sort(), ['Poop', 'Story time']);
-  const html = await (await f.dad.web(`/?child=${id}`)).text();
-  assert.ok(html.includes('Soft &lt;b&gt;poop') && html.includes('Added by Rosa') && html.includes('9:15'));
+  const seen = (await f.dad.state()).children.find((c) => c.id === id).updates.find((u) => u.topic === 'Poop');
+  assert.deepEqual([seen.by, seen.when, seen.text], ['Rosa', `${today}T00:01`, 'Soft <b>poop</b>']);
+  const version = (await f.dad.web('/state')).headers.get('x-version');
+  assert.equal((await f.dad.web(`/state?v=${version}`)).status, 204);
+  await f.nanny.call('add_update', { children: ['Leo'], topic: 'Mood', text: 'Happy.' });
+  assert.equal((await f.dad.web(`/state?v=${version}`)).status, 200);
   await f.end();
 });
 
@@ -83,7 +91,7 @@ test('the nanny has less access than the parents', async () => {
   const id = f.store.find('Maya').id;
   assert.ok((await f.dad.call('look_up_child', { child: 'Maya' })).text.includes('Secret'));
   assert.ok(!(await f.nanny.call('look_up_child', { child: 'Maya' })).text.includes('Secret'));
-  for (const p of [`/?child=${id}`, `/week/${id}`]) assert.ok(!(await (await f.nanny.web(p)).text()).includes('Secret'));
+  for (const p of ['/state', `/week/${id}`]) assert.ok(!(await (await f.nanny.web(p)).text()).includes('Secret'));
   const secret = f.store.data.updates[0].id;
   assert.ok((await f.nanny.call('remove_update', { id: secret })).bad);
   await f.nanny.web('/delete', { child: id, id: secret });
@@ -142,8 +150,7 @@ test('the nanny asks for things and a parent orders them together', async () => 
   const list = async (p) => JSON.parse((await p.call('read_shopping_list', {})).text);
   const { needed } = await list(f.mom);
   assert.deepEqual(needed.map((x) => [x.item, x.details, x.by]), [['Diapers for Maya', 'Size 5', 'Rosa'], ['Diapers for Leo', 'Size 4', 'Rosa'], ['<i>Wipes</i>', '', 'Rosa']]);
-  const html = await (await f.mom.web('/shopping')).text();
-  assert.ok(html.includes('&lt;i&gt;Wipes') && html.includes('Mark as ordered'));
+  assert.deepEqual((await f.nanny.state()).shopping.map((x) => x.mine), [true, true, true]);
   assert.ok(!(await f.nanny.tools()).includes('mark_ordered'));
   await f.nanny.web('/shopping/ordered', { id: needed[0].id });
   assert.equal((await list(f.mom)).needed.length, 3);
@@ -181,41 +188,40 @@ test('each person gets their own reminder, once a day, on their own phone', asyn
   assert.deepEqual(await at(5, 15, 31), []);
   assert.deepEqual(await at(9, 15, 0), []);
   assert.deepEqual(sent.slice(2).map((x) => x[0].split('/').pop()), ['rosa', 'mom']);
-  await f.nanny.web('/reminders/time', { time: '13:45', day: '6' });
+  Object.assign(f.store.data.people.find((p) => p.name === 'Rosa'), { reminder: { time: '13:45', days: [6] }, reminded_on: undefined });
   assert.deepEqual(await at(9, 13, 45), ['Rosa']);
-  assert.equal((await f.nanny.web('/reminders/time', { time: '99:99' })).status, 400);
   fail = 410;
   const rosa = f.store.data.people.find((p) => p.name === 'Rosa');
   await notify({ store: f.store, base, personId: rosa.id, send });
   assert.equal(rosa.push.length, 0);
-  assert.match(await (await f.nanny.web('/reminders')).text(), /13:45/);
   assert.equal((await f.app(new Request(`${base}/reminders`))).status, 401);
   await f.end();
 });
 
-const sorted = (x) => ({ entries: [], corrects: [], shopping: [], measurements: [], weekly_topics: [], question: null, ...x });
+const sorted = (x) => ({ entries: [], corrects: [], shopping: [], measurements: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], ordered: [], reminder: null, asks: null, question: null, ...x });
 const entry = (children, topic, text, x) => ({ children, topic, text, amount: null, when: `${today}T00:00`, parents_only: false, ...x });
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 test('someone talks, and the note is sorted, shown and can be undone', async () => {
   let reply;
   const asked = [];
-  const ask = async (q) => { asked.push(q.about); if (reply instanceof Error) throw reply; return q.shape.parse(reply); };
+  const ask = async (q) => { asked.push(q.about); if (reply instanceof Error) throw reply; return q.shape.parse('question' in q.about ? { answer: 'She ate dal.' } : reply); };
   let heard = 'Maya ate most of her dal and we are out of wipes';
   const f = await family(calendar, undefined, { ask, hear: async (audio, names) => { assert.ok(audio.length && names.includes('Maya')); return heard; } });
   const voice = (length = 3) => f.app(new Request(`${base}/voice`, { method: 'POST', headers: { cookie: `ve=${f.nanny.key}`, origin: base, 'content-length': String(length) }, body: 'abc' }));
-  const page = async (p, id) => (await p.web(`/check-in?note=${id}`)).text();
-  const form = await (await f.nanny.web('/check-in')).text();
-  assert.ok(form.includes('Tap and talk') && !/type="(radio|checkbox)"|<select/.test(form));
-  assert.ok(!/type="(radio|checkbox)"/.test(await (await f.nanny.web('/')).text()));
+  const say = async (words) => { heard = words; return (await voice()).text(); };
+  const note = async (p = f.nanny) => (await p.state()).note;
+  const form = await (await f.nanny.web('/')).text();
+  assert.ok(form.includes('Tap and talk') && !/<(input|textarea|select|form)/.test(form));
 
   reply = sorted({ entries: [entry(['Maya'], 'Food', 'Ate dal.', { amount: 'Most' }), entry(['Maya', 'Leo'], 'Other', 'Tomorrow?', { when: '2999-01-01T10:00', parents_only: true })], shopping: [{ item: 'Wipes', details: '', urgent: true }], measurements: [{ child: 'Leo', weight_lb: 20, height_in: null }], weekly_topics: ['Not for a nanny'] });
   const id = await (await voice()).text();
   await settle();
   const u = f.store.data.updates;
   assert.deepEqual(u.map((x) => [x.topic, x.amount, x.child_ids.length, x.parents_only, x.when <= localTime()]), [['Food', 'Most', 1, false, true], ['Other', undefined, 2, false, true]]);
-  assert.match(await page(f.nanny, id), /Saved[^]*Ate dal[^]*20 lb[^]*Wipes/);
-  assert.ok(!(await page(f.mom, id)).includes('out of wipes'));
+  assert.equal((await note()).id, id);
+  assert.deepEqual((await note()).saved.map((x) => x.text), ['Ate dal.', 'Tomorrow?', '20 lb', 'Wipes']);
+  assert.ok(!JSON.stringify(await f.mom.state()).includes('out of wipes'));
   assert.ok(!f.store.data.people.some((p) => p.topics?.length));
 
   // A correction replaces only the speaker's own entry.
@@ -223,11 +229,11 @@ test('someone talks, and the note is sorted, shown and can be undone', async () 
   await f.dad.call('add_update', { children: ['Leo'], topic: 'Mood', text: 'Happy.' });
   const dads = f.store.data.updates.at(-1).id;
   reply = sorted({ corrects: [mine, dads], entries: [entry(['Maya'], 'Food', 'Ate all her dal.', { amount: 'All' })], question: 'Which child had the fever?' });
-  const second = (await f.nanny.web('/tell', { words: 'Actually she finished it' })).headers.get('location').split('=').pop();
+  const second = await say('Actually she finished it');
   await settle();
   const ids = () => f.store.data.updates.map((x) => x.id);
   assert.ok(!ids().includes(mine) && ids().includes(dads));
-  assert.match(await page(f.nanny, second), /Which child had the fever/);
+  assert.match((await note()).question, /Which child had the fever/);
   await f.mom.web('/tell/undo', { id: second });
   assert.ok(!ids().includes(mine));
   await f.nanny.web('/tell/undo', { id: second });
@@ -235,15 +241,35 @@ test('someone talks, and the note is sorted, shown and can be undone', async () 
 
   // Words are kept when sorting fails, and an emergency shows at once.
   reply = new Error('offline');
-  const third = (await f.nanny.web('/tell', { words: 'Leo is choking' })).headers.get('location').split('=').pop();
-  assert.match(await page(f.nanny, third), /Call 911/);
+  await say('Leo is choking');
+  assert.ok((await note()).urgent);
   await settle();
-  assert.match(await page(f.nanny, third), /words are safe/);
+  assert.deepEqual([(await note()).status, (await note()).slow], ['waiting', true]);
   reply = sorted({ entries: [entry(['Leo'], 'Health', 'Choked.')] });
   await sortNotes({ store: f.store, ask });
   assert.ok(!f.store.data.updates.some((x) => x.text === 'Choked.'));
   await sortNotes({ store: f.store, ask, now: () => Date.now() + 3 * 60_000 });
   assert.ok(f.store.data.updates.some((x) => x.text === 'Choked.'));
+
+  // A question is answered, a reminder moves, and a nanny can't give a parent's instructions.
+  await f.nanny.call('add_to_shopping_list', { items: [{ item: 'Snacks' }] });
+  const snacks = f.store.shopping().needed.find((x) => x.item === 'Snacks').id;
+  reply = sorted({ asks: 'What did Maya eat?', reminder: { time: '15:30', days: null }, instructions: [{ child: 'Maya', topic: 'Food', text: 'Skip dinner.' }], ordered: [snacks] });
+  await say('What did Maya eat, and remind me at three thirty');
+  await settle();
+  assert.equal((await note()).answer, 'She ate dal.');
+  assert.ok(!JSON.stringify(asked.at(-1)).includes('parents_only'));
+  const rosa = f.store.data.people.find((p) => p.name === 'Rosa');
+  assert.deepEqual(rosa.reminder, { time: '15:30', days: [1, 2, 3, 4, 5] });
+  assert.ok(!f.store.find('Maya').care.length && f.store.shopping().needed.some((x) => x.id === snacks));
+  await f.nanny.web('/tell/undo', { id: (await note()).id });
+  assert.equal(rosa.reminder, undefined);
+  addNote(f.store, f.store.data.people.find((p) => p.name === 'Mom'), 'I ordered the snacks. From now on, dinner at five.');
+  reply = sorted({ instructions: [{ child: 'Maya', topic: 'Food', text: 'Dinner at five.' }], ordered: [snacks, 'nope'] });
+  await sortNotes({ store: f.store, ask });
+  assert.ok(f.store.find('Maya').care.length === 1 && !f.store.shopping().needed.some((x) => x.id === snacks));
+  await f.mom.web('/tell/undo', { id: (await note(f.mom)).id });
+  assert.ok(f.store.find('Maya').care.length === 0 && f.store.shopping().needed.some((x) => x.id === snacks));
 
   heard = ' . ';
   assert.equal((await voice()).status, 422);
@@ -252,6 +278,39 @@ test('someone talks, and the note is sorted, shown and can be undone', async () 
   for (const n of f.store.data.notes) n.at = '2020-01-01T00:00:00Z';
   forgetOldNotes(f.store);
   assert.equal(f.store.data.notes.length, 0);
+  await f.end();
+});
+
+test('appointments are shared, spoken, moved and undone', async () => {
+  let reply;
+  const ask = async (q) => q.shape.parse(reply);
+  const f = await family(calendar, undefined, { ask });
+  const year = new Date().getFullYear() + 1;
+  const visit = (x) => ({ children: ['Maya'], what: 'Well visit', start: `${year}-01-22T14:00`, arrive_by: '13:45', where: 'Clinic', parents_only: false, ...x });
+  const talk = async (who, x) => { addNote(f.store, f.store.data.people.find((p) => p.name === who), 'words'); reply = sorted(x); await sortNotes({ store: f.store, ask }); };
+  const seen = async (p) => (await p.state()).coming.map((x) => [x.what, x.start.slice(5)]);
+
+  await talk('Mom', { coming_up: [visit(), visit({ what: 'Surprise', parents_only: true }), visit({ start: '2020-01-01T10:00' }), visit({ start: `${year}-02-31T10:00` })] });
+  assert.deepEqual(await seen(f.nanny), [['Well visit', '01-22T14:00']]);
+  assert.equal((await seen(f.dad)).length, 2);
+  assert.deepEqual((await f.mom.state()).note.saved.map((x) => x.topic), ['Coming up', 'Coming up']);
+
+  // A nanny can't cancel a parent's appointment. A parent can move it, and undo that.
+  const id = f.store.data.coming_up[0].id;
+  await talk('Rosa', { cancels: [id] });
+  assert.equal((await seen(f.dad)).length, 2);
+  await talk('Mom', { cancels: [id], coming_up: [visit({ start: `${year}-01-29T14:00` })] });
+  assert.deepEqual(await seen(f.nanny), [['Well visit', '01-29T14:00']]);
+  await f.mom.web('/tell/undo', { id: (await f.mom.state()).note.id });
+  assert.deepEqual(await seen(f.nanny), [['Well visit', '01-22T14:00']]);
+
+  // The same abilities work from a chat with Claude.
+  const add = (p, x) => p.call('add_coming_up', { children: ['Leo'], what: 'Dentist', start: `${year}-03-01T09:00`, ...x });
+  await add(f.nanny); await add(f.nanny); await add(f.mom, { start: '2020-03-01T09:00' });
+  assert.equal((await seen(f.mom)).length, 3);
+  assert.ok(JSON.stringify(await f.nanny.call('look_up_child', { child: 'Leo' })).includes('Dentist'));
+  await f.nanny.call('remove_coming_up', { id });
+  assert.equal((await seen(f.mom)).length, 3);
   await f.end();
 });
 
@@ -285,8 +344,6 @@ test('a parent gets a private weekly summary of what they asked about', async ()
   assert.ok(!(await f.nanny.tools()).includes('change_weekly_topics'));
   await f.dad.web('/weekly', { remove: dad.topics[0].id });
   assert.deepEqual(dad.topics.map((t) => t.text), ['Iron-rich food']);
-  await f.dad.web('/weekly', { day: '6', time: '09:00' });
-  assert.equal(dad.weekly, undefined);
   assert.throws(() => f.store.addPerson('Nan', 'nanny', { weekly: true }));
   await f.end();
 });
@@ -296,17 +353,20 @@ test('a private link can be pasted, and the phone files load', async () => {
   const paste = (key) => f.app(new Request(`${base}/sign-in`, { method: 'POST', headers: { origin: base, 'content-length': '80', 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ key }) }));
   assert.equal((await paste(`${base}/join#${f.nanny.key}`)).status, 303);
   assert.equal((await paste('nope')).status, 401);
-  for (const p of ['/manifest.json', '/sw.js', '/icon.png', '/record.js']) assert.equal((await f.app(new Request(base + p))).status, 200);
+  for (const p of ['/manifest.json', '/sw.js', '/icon.png', '/ui.js']) assert.equal((await f.app(new Request(base + p))).status, 200);
+  assert.ok(!(await (await f.app(new Request(`${base}/manifest.json`))).text()).includes('join'));
+  assert.ok((await (await f.nanny.web('/manifest.json')).text()).includes(`/join#${f.nanny.key}`));
   await f.end();
 });
 
 test('strangers, removed people and other sites are kept out', async () => {
   const f = await family();
   const id = f.store.find('Maya').id;
-  const form = { child: id, for: id, topic: 'Food', text: 'x' };
-  for (const headers of [{ origin: 'https://evil.example' }, {}]) assert.equal((await f.nanny.web('/add', form, headers)).status, 403);
-  assert.equal(f.store.data.updates.length, 0);
-  for (const p of ['/', `/week/${id}`, '/mcp']) assert.equal((await f.app(new Request(base + p))).status, 401, p);
+  await f.nanny.call('add_update', { children: ['Maya'], topic: 'Food', text: 'x' });
+  const mine = { id: f.store.data.updates[0].id };
+  for (const headers of [{ origin: 'https://evil.example' }, {}]) assert.equal((await f.nanny.web('/delete', mine, headers)).status, 403);
+  assert.equal(f.store.data.updates.length, 1);
+  for (const p of ['/', '/state', `/week/${id}`, '/mcp']) assert.equal((await f.app(new Request(base + p))).status, 401, p);
   assert.equal((await f.app(new Request(base, { headers: { host: 'evil.example' } }))).status, 403);
   const signIn = (key, length = 60) => f.app(new Request(`${base}/sign-in`, { method: 'POST', headers: { origin: base, 'content-type': 'application/json', 'content-length': String(length) }, body: JSON.stringify({ key }) }));
   assert.equal((await signIn('x'.repeat(900), 910)).status, 413);
@@ -334,9 +394,7 @@ test('plans are checked, and a story time can be ticked off', async () => {
   const c = f.store.find('Maya');
   assert.equal(c.plan.meals[0].name, dal.name);
   assert.ok((await (await f.nanny.web(`/week/${c.id}`)).text()).includes('Toddler Storytime'));
-  assert.ok((await (await f.nanny.web(`/?child=${c.id}`)).text()).includes('We went'));
-  await f.nanny.web('/add', { child: c.id, for: c.id, topic: 'Story time', text: 'Went to Toddler Storytime', when: `${today}T10:30` });
-  assert.ok(!(await (await f.nanny.web(`/?child=${c.id}`)).text()).includes('We went'));
+  assert.equal((await f.nanny.state()).children[0].plan.story_times[0].title, 'Toddler Storytime');
   await f.nanny.call('change_allergy', { child: 'Maya', allergy: 'lentils', action: 'add' });
   assert.equal(c.plan.meals.length, 0);
   await f.end();
@@ -347,9 +405,6 @@ test('bad dates, urgent updates and a broken calendar are reported', async () =>
   for (const birth_date of ['2999-01-01', '2024-02-31', monthsAgo(90)]) assert.ok((await f.mom.call('save_child', { name: 'A', birth_date, allergies: [] })).bad, birth_date);
   assert.match((await f.mom.call('find_story_times', { libraries: ['Maple'], week_start: today })).text, /503/);
   assert.match((await f.nanny.call('add_update', { children: ['Leo'], topic: 'Health', text: 'He is choking' })).text, /911/);
-  const id = f.store.find('Leo').id;
-  const r = await f.nanny.web('/add', { child: id, for: id, topic: 'Health', text: 'His lips are swelling' });
-  assert.ok((await (await f.nanny.web(r.headers.get('location'))).text()).includes('Call 911'));
   await f.end();
 });
 
@@ -397,6 +452,15 @@ test('a Spanish speaker is answered in Spanish', async () => {
   rosa.push = [{ endpoint: 'https://web.push.apple.com/r', keys: {} }];
   await notify({ store: f.store, base, personId: rosa.id, send: async (s, b) => sent.push(JSON.parse(b)) });
   assert.match(sent[0].title, /Cómo estuvo/);
+  await f.mom.call('save_care_instruction', { child: 'Maya', topic: 'Food', text: 'Add butter.' });
+  await f.mom.call('add_update', { children: ['Maya'], topic: 'Health', text: 'Secret visit.', parents_only: true });
+  const asked = [];
+  const ask = async (q) => { asked.push(...q.about.texts.map((t) => t.text)); return { texts: q.about.texts.map(({ id, text }) => ({ id, text: `es:${text}` })) }; };
+  await translateNew({ store: f.store, ask });
+  await translateNew({ store: f.store, ask });
+  assert.deepEqual(asked, ['egg', 'Add butter.']);
+  assert.equal((await f.nanny.state()).children[0].care[0].text, 'es:Add butter.');
+  assert.equal((await f.mom.state()).children[0].care[0].text, 'Add butter.');
   await f.end();
 });
 
@@ -404,4 +468,29 @@ test("a helper's Claude can't be given more than Village Elder", () => {
   const args = limitedArgs(['--output-format', 'stream-json', '--model=x', '--dangerously-skip-permissions', '--allow-dangerously-skip-permissions', '--permission-mode', 'bypassPermissions', '--tools', 'Bash', '--allowedTools', 'Bash', '--add-dir', '/', '--mcp-config', '{}', '--setting-sources=user', '--settings', '{}', '--append-system-prompt', 'x', '--resume', '--tools'], '/key.json').join(' ');
   assert.ok(args.startsWith('--output-format=stream-json --model=x --tools  --strict-mcp-config --mcp-config /key.json'), args);
   assert.ok(!/bypass|dangerous|Bash|add-dir|user|--settings|--resume|append/.test(args), args);
+});
+
+test('a recording arrives over the network undamaged', async () => {
+  const store = openStore();
+  const key = store.addPerson('Mom', 'parent');
+  let heard;
+  const server = await new Promise((ok) => { const s = listen((req) => app(req), 0, () => ok(s)); });
+  const url = `http://localhost:${server.address().port}`;
+  const app = createApp({ store, base: url, hear: async (a) => { heard = a; return 'Hello'; } });
+  try {
+    const audio = Buffer.from(Array.from({ length: 300_000 }, (_, i) => (i * 7) % 256));
+    const post = (cookie) => fetch(`${url}/voice`, { method: 'POST', headers: { origin: url, cookie }, body: audio });
+    assert.equal((await post('ve=wrong').catch(() => ({ status: 401 }))).status, 401);
+    assert.equal(heard, undefined);
+    assert.equal((await post(`ve=${key}`)).status, 200);
+    assert.ok(heard.equals(audio));
+    assert.equal((await fetch(`${url}/mcp`)).status, 401);
+    assert.equal((await fetch(`${url}/state`, { headers: { cookie: `ve=${key}` } })).status, 200);
+  } finally { server.close(); server.closeAllConnections(); }
+});
+
+test('silence is not mistaken for a list of names', () => {
+  const names = ['Maya', 'Leo', 'Rosa'];
+  for (const t of ['Maya Leo Rosa.', ' . ', '']) assert.ok(onlyNames(t, names), t);
+  for (const t of ['Maya ate.', 'Leonardo', 'Sí']) assert.ok(!onlyNames(t, names), t);
 });
