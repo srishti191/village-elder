@@ -611,7 +611,7 @@ test('silence is not mistaken for a list of names', () => {
 
 test("each child gets three things for the day, and a new focus rewrites them", async () => {
   const asked = [];
-  const ask = async (q) => { asked.push(q.about); return q.shape.parse(q.about.pet ? { game: { title: 'Towel hunt', text: 'Hide a toy.' } } : { cards: q.about.kinds_allowed.map((kind) => ({ kind, title: 'Try this', text: 'Do it.', expert: null })), meals: Array.from({ length: q.about.how_many_meals }, (_, n) => ({ name: n ? 'Egg rice' : 'Soft dal', how_to_serve: 'Mash it.', ingredients: [n ? 'egg' : 'lentils'] })) }); };
+  const ask = async (q) => { asked.push(q.about); return q.shape.parse(q.about.pet ? { game: { title: 'Towel hunt', text: 'Hide a toy.' } } : { school_concern: null, cards: q.about.kinds_allowed.map((kind) => ({ kind, title: 'Try this', text: 'Do it.', expert: null })), meals: Array.from({ length: q.about.how_many_meals }, (_, n) => ({ name: n ? 'Egg rice' : 'Soft dal', how_to_serve: 'Mash it.', ingredients: [n ? 'egg' : 'lentils'] })) }); };
   const f = await family(calendar, undefined, { ask });
   await f.mom.call('add_measurement', { child: 'Leo', date: today, weight_lb: 20 });
   const g = f.store.find('Leo').growth.at(-1);

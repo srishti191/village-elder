@@ -20,10 +20,11 @@ const EXPERT_RULE = 'Build on the experts. Use an idea from the tips or passages
 const CHILD = `You write today's page for one young child. You get JSON with the child, what happened lately, what the family wants to focus on, tips and passages from the family's chosen experts, and the last page.
 ${VOICE}
 ${EXPERT_RULE}
+- school_concern: fill this in first. From from_school, name in a few words the newest trouble a teacher described with how the child behaves or gets along, such as "grabbing a toy instead of waiting for a turn". Illness, bumps, bug bites and toilet accidents don't count. Use null if there is none.
 - cards: exactly the number asked for in how_many_cards, most useful first, using only the kinds in kinds_allowed.
   - "feeling": what this child may be going through emotionally at this age and in these days, and the one thing to say or do about it. Say "may", because nobody can be sure. Start with the expert who leads on feelings where their advice fits.
   - "skill": one skill to help this child with this week, and how to practice it today. Keep the skill from the last page for about a week, unless the focus or the days since then call for another, but give a new way to practice it.
-    Teachers' reports come first. If from_school describes trouble with something, such as grabbing, hitting or not taking turns, or the teachers asked the family to work on something, the skill is that exact one, practiced at home in the same kind of moment. For grabbing a toy, that means waiting for and taking turns with a wanted toy, not a different skill. Keep it for at least a week after the newest report, unless the family has set a focus. Let the feeling and the play card help with it too. Never shame the child, and don't retell the incident.
+    If school_concern isn't null and the family has set no focus, the skill card must teach what to do instead of that exact trouble, even during potty training, practiced at home in the same kind of moment. For grabbing a toy, that means waiting for and taking turns with a wanted toy, not a different skill. Keep it for at least a week. Let the feeling and the play card help with it too. Never shame the child, and don't retell the incident.
   - "play": one thing to play together for five to ten minutes, with things found in any home. Don't repeat recent_games.
 - If the family has set a focus, the cards should serve it.
 - Fit the child's age and what they are learning. Everything a baby plays with must be too big to fit in the mouth, and an adult stays close.
@@ -56,6 +57,7 @@ async function childPage({ store, ask, c, today }) {
   const look = (q, n, first) => (NOTES ? findPassages(join(NOTES, 'library'), q, n, first) : []);
   const names = EXPERTS.map((e) => e.name);
   const shape = z.object({
+    school_concern: z.string().max(200).nullable(),
     cards: z.array(z.object({ kind: z.enum([...new Set(kinds)]), title: words(80), text: words(320), expert: z.enum(names).nullable() })).length(kinds.length),
     meals: z.array(z.object({ name: words(90), how_to_serve: words(260), ingredients: z.array(words(60)).min(1).max(15) })).length(meals),
   });
@@ -68,7 +70,8 @@ async function childPage({ store, ask, c, today }) {
     milestones_marked: listFor(c).filter((m) => m.status !== 'not marked').map(({ text, status }) => ({ text, status })),
     milestones_nobody_has_marked: listFor(c).filter((m) => m.status === 'not marked').map((m) => m.text),
     recent_games: (c.ideas || []).map((x) => x.title),
-    last_page: c.today && { date: c.today.date, cards: c.today.cards, meals: c.today.meals },
+    // After news from school or a new focus, the last page would only hold the skill back.
+    last_page: c.today && c.today.stamp === stamp(store, c) && { date: c.today.date, cards: c.today.cards, meals: c.today.meals },
     expert_who_leads_on: Object.fromEntries(EXPERTS.filter((e) => e.leads).map((e) => [e.leads, e.name])),
     expert_tips: tips.map(({ kind, title, text, expert }) => ({ kind, title, text, expert })),
     book_passages: [...(kinds.includes('feeling') ? look(`feelings behavior tantrum connection ${lately} ${c.focus?.text || ''}`, 6, EXPERTS.find((e) => e.leads)?.book) : []), ...(meals ? look('lunch meal ideas easy finger food recipe', 4) : [])],
@@ -89,7 +92,8 @@ async function petPage({ store, ask, c: p, today }) {
 }
 
 // What a page depends on besides the day: the family's focus and the newest word from school.
-const stamp = (store, c) => [c.focus?.at, store.updatesFor(EVERYONE, c.id).find((u) => u.topic === 'School')?.id].filter(Boolean).join(' ');
+// Raise the number after changing the rules above, and every page is written again.
+const stamp = (store, c) => ['rules 2', c.focus?.at, store.updatesFor(EVERYONE, c.id).find((u) => u.topic === 'School')?.id].filter(Boolean).join('+');
 
 // Runs every half minute. A new page is written from 4 AM, or as soon as the
 // family changes a child's focus or a teacher's report arrives. Until it is ready, the last one stays.
