@@ -18,11 +18,12 @@ export const EXPERTS = [
   { name: 'American Academy of Pediatrics', who: 'Pediatricians’ professional body', helps_with: 'Health and safety. This comes first if anyone disagrees', site: 'healthychildren.org' },
   { name: 'American Veterinary Medical Association', who: 'Veterinarians’ professional body', helps_with: 'Pet health, and keeping children and dogs safe together', site: 'avma.org' },
   { name: 'CDC', who: 'US public health agency', helps_with: 'Milestones by age, and foods for babies', site: 'cdc.gov' },
+  { name: 'Joanna Faber and Julie King, How to Talk So Little Kids Will Listen', who: 'Parenting authors and workshop leaders', helps_with: 'Getting cooperation, settling fights and praise, from two to seven', site: '' },
 ];
 // The only sites a question may be looked up on.
 export const SITES = [...new Set(EXPERTS.map((e) => e.site).filter(Boolean)), 'good-inside.simplecast.com'].flatMap((s) => [s, `www.${s}`]);
 
-const [BECKY, TINY, KARP, JAMIE, CARA, HARVARD, JANET, SUSIE, , EATER, SATTER, AAP, , CDC] = EXPERTS.map((e) => e.name);
+const [BECKY, TINY, KARP, JAMIE, CARA, HARVARD, JANET, SUSIE, , EATER, SATTER, AAP, , CDC, FABER] = EXPERTS.map((e) => e.name);
 const PLAY9 = 'https://developingchild.harvard.edu/resources/handouts-tools/brainbuildingthroughplay/';
 // Ages are in months: from the first up to, but not including, the second.
 const TIPS = [
@@ -43,6 +44,9 @@ const TIPS = [
   [18, 60, 'feelings', '“I won’t let you”', 'When they hit or grab, say “I won’t let you hit” and make it true by blocking the hand or moving the toy. The feeling is allowed. The hitting isn’t.', BECKY],
   [18, 48, 'feelings', 'Say it back before you answer', 'Repeat what they want in short phrases, with some feeling in your voice: “You want the car! You want it!” Give your own message after that.', KARP],
   [18, 60, 'feelings', 'After daycare', 'A meltdown at pickup often means they held it together all day. Check for hunger and tiredness, connect, then let them play freely.', TINY],
+  [24, 84, 'feelings', 'Wish for it together', 'When the answer is no, give it to them in a wish: “I wish we had a billion more hours to play!” It shows you understand.', FABER],
+  [24, 84, 'feelings', 'Let the shoe do the talking', 'Give the glove or shoe a silly voice: “I’m so empty! I need a foot!” A game often works where an order doesn’t.', FABER],
+  [24, 84, 'feelings', 'Say what you see', 'Instead of “good job”, describe it: “You kept working on that button until it went through.”', FABER],
   [20, 48, 'potty', 'Tell, don’t ask', '“Do you need to go?” usually gets a no. Say “Come, it’s time to pee” at natural breaks: waking up, before leaving, and before and after meals. Then step back.', JAMIE],
   [20, 48, 'potty', 'When there’s an accident', 'Say what happened and where it goes, calmly: “You peed on the floor. Pee goes in the toilet.” Let them help clean up.', JAMIE],
   [20, 48, 'potty', 'Feet up for poops', 'Rest their feet on a stool with their knees above their hips, then give them some privacy.', JAMIE],

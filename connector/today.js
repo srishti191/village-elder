@@ -83,7 +83,7 @@ async function childPage({ store, ask, c, today }) {
     last_page: c.today && c.today.stamp === stamp(store, c) && { date: c.today.date, cards: c.today.cards, meals: c.today.meals, moment: c.today.moment, skills: c.today.skills, talk: c.today.talk },
     expert_who_leads_on: Object.fromEntries(EXPERTS.filter((e) => e.leads).map((e) => [e.leads, e.name])),
     expert_tips: tips.map(({ kind, title, text, expert }) => ({ kind, title, text, expert })),
-    book_passages: [...(kinds.includes('feeling') ? look(`feelings behavior tantrum connection ${lately} ${c.focus?.text || ''}`, 6, EXPERTS.find((e) => e.leads)?.book) : []), ...(kinds.includes('siblings') ? look('sibling rivalry jealous brother sister baby grabbing toys', 6, EXPERTS.find((e) => e.leads)?.book) : []), ...(meals ? look('lunch meal ideas easy finger food recipe', 4) : [])],
+    book_passages: [...(c.focus ? look(`${c.focus.text} ${baby ? 'infant babble words crawl stand' : ''}`, 4) : []), ...(kinds.includes('feeling') ? look(`feelings behavior tantrum connection ${lately} ${c.focus?.text || ''}`, 6, EXPERTS.find((e) => e.leads)?.book) : []), ...(kinds.includes('siblings') ? look('sibling rivalry jealous brother sister baby grabbing toys', 6, EXPERTS.find((e) => e.leads)?.book) : []), ...(meals ? look('lunch meal ideas easy finger food recipe', 4) : [])],
     ...(meals ? { family_food_notes: readNote('family-meals.md'), bought_lately: (store.data.bought || []).slice(-6).flatMap((b) => b.food) } : {}),
   } });
   // The same checks as a weekly plan. A meal that fails is left out.
