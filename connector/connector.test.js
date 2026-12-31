@@ -654,7 +654,11 @@ test("each child gets a page for the day, and a new focus rewrites it", async ()
   await writeToday({ store: f.store, ask, now });
   assert.equal(asked.length, before + 1);
   assert.equal(asked.at(-1).family_focus, 'Sharing');
-  assert.equal(f.store.find('Leo').today.cards[0].title, game);
+  assert.deepEqual(f.store.find('Leo').today.cards.map((x) => x.kind), ['skill', 'skill', 'play', 'play']);
+  assert.equal(f.store.find('Leo').today.cards[2].title, game);
+  assert.ok(!(await f.nanny.tools()).includes('set_focus'));
+  await f.mom.call('set_focus', { child: 'Leo', text: '' });
+  assert.equal(f.store.find('Leo').focus, undefined);
   const ideas = (await f.nanny.state()).children.find((c) => c.name === 'Leo').ideas;
   assert.deepEqual([ideas[0].title, ideas[0].loved, ideas.filter((x) => x.title === game).length], [game, true, 1]);
   await f.end();
@@ -725,6 +729,8 @@ test('daily reminders are ticked once, plans are shown, and private ones stay pr
 
 test('library books are listed until someone takes them back', async () => {
   const f = await family();
+  const out = await f.nanny.web('/sign-out', {});
+  assert.match(out.headers.get('set-cookie'), /^ve=;.*Max-Age=0/);
   const books = async () => (await f.nanny.state()).loans.map((x) => [x.title, x.author, x.due]);
   f.store.addLoans([{ title: 'Baby animals', author: 'A. One', due: '2027-01-03' }, { title: 'Baby Animals', author: 'B. Two', due: '2027-01-02' }]);
   assert.deepEqual(await books(), [['Baby Animals', 'B. Two', '2027-01-02'], ['Baby animals', 'A. One', '2027-01-03']]);

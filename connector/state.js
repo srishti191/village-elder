@@ -94,7 +94,7 @@ export function stateFor(store, person) {
       const plan = c.plan;
       const recent = (topics, n) => all.filter((u) => topics.includes(u.topic)).slice(0, n).map(line);
       return {
-        id: c.id, name: c.name, color: c.color, page: page(c), ideas: ideas(c), daily: store.dailyFor(person, c).map((x) => ({ id: x.id, time: x.time, text: t(x.text), private: x.parents_only, done: x.done?.date === today ? { by: x.done.by, at: localTime(new Date(x.done.at)) } : null })), guides: (c.guides || []).map((g) => ({ ...g, title: t(g.title), lead: t(g.lead), steps: g.steps.map((x) => ({ ...x, title: t(x.title), text: t(x.text) })) })), stories_today: storiesToday(store, c).slice(0, 3).map(({ title, library, start, end }) => ({ title, library, start, end })), focus: t(c.focus?.text), months, age: ageText(c.birth_date), allergies: c.allergies.map(t), busy: (c.busy || []).map((b) => ({ ...b, what: t(b.what) })),
+        id: c.id, name: c.name, color: c.color, page: page(c), ideas: ideas(c), daily: store.dailyFor(person, c).map((x) => ({ id: x.id, time: x.time, text: t(x.text), details: t(x.details), private: x.parents_only, done: x.done?.date === today ? { by: x.done.by, at: localTime(new Date(x.done.at)) } : null })), guides: (c.guides || []).map((g) => ({ ...g, title: t(g.title), lead: t(g.lead), steps: g.steps.map((x) => ({ ...x, title: t(x.title), text: t(x.text) })) })), stories_today: storiesToday(store, c).slice(0, 3).map(({ title, library, start, end }) => ({ title, library, start, end })), focus: t(c.focus?.text), months, age: ageText(c.birth_date), allergies: c.allergies.map(t), busy: (c.busy || []).map((b) => ({ ...b, what: t(b.what) })),
         updates: all.filter((u) => u.when.slice(0, 10) > daysAgo(7)).map(line),
         days: Array.from({ length: 7 }, (_, n) => daysAgo(6 - n)).map((date) => ({ date, ...tally(all.filter((u) => u.when.startsWith(date))) })),
         last_poop: recent(['Poop'], 1)[0], potty: recent(['Pee and potty'], 6), school: recent(['School'], 5), moods: recent(['Mood'], 5), skills: recent(['New skill'], 4), other: recent(['Sleep', 'Health', 'Routine'], 5),
@@ -145,7 +145,7 @@ export async function translateNew({ store, ask }) {
         for (const x of s.got) add(x.item);
         for (const p of s.pets) add(p.kind, p.breed, ...p.facts.flatMap((f) => [f.label, f.text]), ...p.care.flatMap((x) => [x.item, x.note]), ...p.updates.map((u) => u.text));
         for (const c of s.children) {
-          add(...c.allergies, ...c.busy.map((b) => b.what), ...[...c.updates, ...c.potty, ...c.school, ...c.moods, ...c.skills, ...c.other].map((u) => u.text), ...c.likes, ...c.health, ...c.care.map((x) => x.text), ...c.daily.map((x) => x.text), ...c.guides.flatMap((g) => [g.title, g.lead, ...g.steps.flatMap((x) => [x.title, x.text])]));
+          add(...c.allergies, ...c.busy.map((b) => b.what), ...[...c.updates, ...c.potty, ...c.school, ...c.moods, ...c.skills, ...c.other].map((u) => u.text), ...c.likes, ...c.health, ...c.care.map((x) => x.text), ...c.daily.flatMap((x) => [x.text, x.details]), ...c.guides.flatMap((g) => [g.title, g.lead, ...g.steps.flatMap((x) => [x.title, x.text])]));
           later(...c.milestones.map((m) => m.text), ...c.tips.flatMap((x) => [x.title, x.text]));
           if (c.plan) add(c.plan.focus, ...c.plan.meals.flatMap((m) => [m.name, m.how]), ...c.plan.activities.flatMap((a) => [a.name, a.how]));
         }

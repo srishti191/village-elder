@@ -148,17 +148,27 @@ export function buildServer({ store, person, pageUrl, get }) {
     });
 
   if (parent) tool('save_daily_reminder', 'Save a daily reminder', "Add something to do for a child every day at the top of their page, such as a drink that must not be forgotten. Anyone who can see it can tick it off for the day. Set parents_only for anything the family keeps between the parents. To change or remove one, give its id from look_up_child.",
-    { child, time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), text: z.string().trim().max(200), parents_only: z.boolean().default(false), replaces: z.string().optional(), remove: z.boolean().optional() },
+    { child, time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), text: z.string().trim().max(200).describe('A name of two to four words, because it is shown as a small button'), details: z.string().max(200).optional().describe('The amount and how to give it, shown in the menu'), parents_only: z.boolean().default(false), replaces: z.string().optional(), remove: z.boolean().optional() },
     { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
-    async ({ child: name, time, text, parents_only, replaces, remove }) => {
+    async ({ child: name, time, text, details, parents_only, replaces, remove }) => {
       const c = store.find(name);
       if (!c) return missing(name);
       if (replaces && !c.daily?.some((x) => x.id === replaces)) return refuse('That reminder does not exist.');
       if (remove && !replaces) return refuse('Say which reminder to remove.');
       c.daily = (c.daily || []).filter((x) => x.id !== replaces);
-      if (!remove) c.daily.push({ id: newId(), time, text, parents_only, by: person.name });
+      if (!remove) c.daily.push({ id: newId(), time, text, ...(details ? { details } : {}), parents_only, by: person.name });
       store.save();
       return say(`Saved. ${parents_only ? 'Only parents see it.' : 'Everyone with access sees it.'}`);
+    });
+
+  if (parent) tool('set_focus', 'Set the focus for a child', "Say what to focus on with a child for now, in two to six words, such as sharing and taking turns. The child's page is rewritten around it. Leave the text empty to clear it.",
+    { child, text: z.string().trim().max(120) }, { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async ({ child: name, text }) => {
+      const c = store.find(name);
+      if (!c) return missing(name);
+      if (text) c.focus = { text, by: person.name, at: new Date().toISOString() }; else delete c.focus;
+      store.save();
+      return say('Saved.');
     });
 
   if (parent) tool('save_plan', 'Save a step-by-step plan', "Put a plan on a child's page, such as moving from formula to food, or what helps with teething. Everyone with access sees it. Give a step a start date if it has one, and the page shows the step for today. Base anything about health or feeding on current pediatric guidance and give the pages. A plan with the same title is replaced.",

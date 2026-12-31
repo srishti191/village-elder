@@ -64,7 +64,10 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
     }
 
     const person = store.person(req.headers.get('cookie')?.match(/(?:^|; )ve=([\w-]+)/)?.[1]);
+    // The log says who opened the app, or that a visitor was stopped here. It never holds a key.
+    if (url.pathname === '/') console.log(`${localTime()} ${person ? `${person.name} opened the app` : 'A visitor without a key saw only the sign-in page'} (${(req.headers.get('user-agent') || '').match(/iPhone|iPad|Android|Macintosh|Windows/)?.[0] || 'other'})`);
     if (!person) return send(signedOutPage(), 401);
+    if (url.pathname === '/sign-out' && req.method === 'POST') return send(null, 204, { 'set-cookie': `ve=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${home.protocol === 'https:' ? '; Secure' : ''}` });
     // The record may be read again while a request arrives, so find the person in the newest one before changing them.
     const me = () => store.data.people.find((p) => p.id === person.id) || person;
     if (url.pathname === '/' && req.method === 'GET') return send(appPage());

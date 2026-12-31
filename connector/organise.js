@@ -266,7 +266,7 @@ export async function sortNotes({ store, ask, now = () => Date.now() }) {
           already_recorded: [...new Set([...kids, ...(store.data.pets || [])].flatMap((c) => store.updatesFor(person, c.id)))].filter((u) => u.when >= recent).map((u) => ({ id: u.id, children: u.child_ids.map((id) => store.named(id)), topic: u.topic, text: u.text, amount: u.amount, when: u.when, by: u.by_id === person.id ? 'the speaker' : u.by })),
           already_coming_up: store.comingUp(person, localTime().slice(0, 10)).map(({ id, child_ids, what, start, arrive_by, where }) => ({ id, children: child_ids.map((c) => store.named(c)), what, start, arrive_by, where })),
           ...(note.chat && checkInDue(store, person) ? { our_check_in_question: 'How were the kids, and how are you feeling?' } : {}),
-          daily_reminders: kids.flatMap((c) => store.dailyFor(person, c).filter((x) => x.done?.date !== localTime().slice(0, 10)).map((x) => ({ id: x.id, child: c.name, text: x.text }))),
+          daily_reminders: kids.flatMap((c) => store.dailyFor(person, c).filter((x) => x.done?.date !== localTime().slice(0, 10)).map((x) => ({ id: x.id, child: c.name, text: x.text, details: x.details }))),
           library_books: store.loans().map(({ id, title, author }) => ({ id, title, author })),
           ...(note.shopping ? { on_the_shopping_page: true } : {}),
           shopping_list: store.shopping().needed.map(({ id, item, details, list }) => ({ id, item, details, list })),

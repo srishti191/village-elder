@@ -27,7 +27,7 @@ ${EXPERT_RULE}
   - "skill": one skill to help this child with this week, and how to practice it today. Keep the skill from the last page for about a week, unless the focus or the days since then call for another, but give a new way to practice it.
     If school_concern isn't null and the family has set no focus, the skill card must teach what to do instead of that exact trouble, even during potty training, practiced at home in the same kind of moment. For grabbing a toy, that means waiting for and taking turns with a wanted toy, not a different skill. Keep it for at least a week. Let the feeling and the play card help with it too. Never shame the child, and don't retell the incident.
   - "play": one thing to play together for five to ten minutes, with things found in any home. Two play cards must be different kinds of play. Don't repeat recent_games, but every few days you may bring back one of loved_games or build on it.
-- If the family has set a focus, the cards should serve it.
+- If the family has set a focus, the cards, the skills and the moment should serve it. If it names two things, such as talking and walking, give each its own skill card, and practice both among the skills. With a baby, a skill card is something to do together today, one small step on from what they can do now. Encourage, never drill, and never hold up a baby's hands to make them walk before they pull up and stand by themselves.
 - Fit the child's age and what they are learning. Everything a baby plays with must be too big to fit in the mouth, and an adult stays close.
 - Things nobody has marked on the milestone list are unknown, not missing. Never suggest that the child is behind.
 - meals: exactly the number asked for in how_many_meals. Give simple meal ideas, for lunch at home or for the lunchbox and dinner if the child goes to school, that differ from what they ate in the last days, follow the family's food rules and use what was cooked or bought lately when you know it. Say how to serve it safely at this age. List every ingredient.
@@ -49,13 +49,13 @@ const readNote = (name) => { try { return NOTES ? readFileSync(join(NOTES, name)
 const EVERYONE = { role: 'nanny', id: '' };
 
 // Older children have feelings and skills to work on. For a baby, it is play.
-const kindsFor = (months, younger) => (months < 18 ? ['play', 'play'] : ['skill', ...(younger ? ['siblings'] : []), 'feeling', 'play', 'play']);
+const kindsFor = (months, younger, focus) => (months < 18 ? [...(focus ? ['skill', 'skill'] : []), 'play', 'play'] : ['skill', ...(younger ? ['siblings'] : []), 'feeling', 'play', 'play']);
 
 // Today's story times that suit the child and don't clash with a nap.
 export const storiesToday = (store, c, now = localTime()) => (store.data.story_times?.events || []).filter((e) => e.start.slice(0, 10) === now.slice(0, 10) && e.end.slice(0, 16) > now && suitsAge(e, ageInMonths(c.birth_date)) && !clashes(c, e));
 
 async function childPage({ store, ask, c, today }) {
-  const months = ageInMonths(c.birth_date), kinds = kindsFor(months, store.data.children.some((x) => x.birth_date > c.birth_date)), baby = months < 18, meals = months >= 6 ? 2 : 0;
+  const months = ageInMonths(c.birth_date), kinds = kindsFor(months, store.data.children.some((x) => x.birth_date > c.birth_date), !!c.focus), baby = months < 18, meals = months >= 6 ? 2 : 0;
   const since = localTime(new Date(Date.now() - 10 * 864e5));
   const school = localTime(new Date(Date.now() - 21 * 864e5));
   const updates = store.updatesFor(EVERYONE, c.id).filter((u) => u.when >= since || (u.topic === 'School' && u.when >= school) || u.topic === 'Likes and dislikes').slice(0, 120);

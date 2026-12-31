@@ -96,7 +96,7 @@ async function answer({ store, ask, note }) {
         question: note.asks, this_answers_our_check_in: !!note.check_in, their_words: note.text, conversation_so_far: talk(store, person, note), who: `${person.name}, ${person.role}`, answer_in: person.language || 'English',
         now: `${localTime()}, ${new Date().toLocaleDateString('en-US', { weekday: 'long' })}`,
         children: store.data.children.map((c) => ({
-          name: c.name, age: ageText(c.birth_date), allergies: c.allergies, instructions: (c.care || []).map((x) => x.text), busy_times: c.busy, every_day: store.dailyFor(person, c).map((x) => ({ time: x.time, text: x.text, done_today: x.done?.date === today ? `by ${x.done.by}` : 'no', days_done: (x.days || []).slice(-14) })), plans: c.guides,
+          name: c.name, age: ageText(c.birth_date), allergies: c.allergies, instructions: (c.care || []).map((x) => x.text), busy_times: c.busy, every_day: store.dailyFor(person, c).map((x) => ({ time: x.time, text: x.text, details: x.details, done_today: x.done?.date === today ? `by ${x.done.by}` : 'no', days_done: (x.days || []).slice(-14) })), plans: c.guides,
           growth: (c.growth || []).toSorted((a, b) => a.date.localeCompare(b.date)).slice(-6).map(({ date, weight_lb, height_in }) => ({ date, weight_lb, height_in })),
           health: person.role === 'parent' ? c.tests : summaries(c), plan: c.plan,
           // Leave out what nobody has marked, so it can't be mistaken for something the child can't do.
