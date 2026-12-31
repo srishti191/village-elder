@@ -31,7 +31,7 @@ export function stateFor(store, person) {
   const known = store.data.translations?.[person.language] || {};
   const t = (s) => (s && known[key(s)]) || s;
   const line = (u) => ({ id: u.id, children: u.child_ids, topic: u.topic, text: t(u.text), amount: u.amount, oz: u.oz, stool: u.stool, where: u.where, times: u.times, when: u.when, by: u.by, private: u.parents_only, mine: parent || u.by_id === person.id });
-  const need = (x) => ({ id: x.id, item: t(x.item), details: t(x.details), urgent: x.urgent, by: x.by, mine: x.by === person.name });
+  const need = (x) => ({ id: x.id, item: t(x.item), details: t(x.details), urgent: x.urgent, list: x.list || 'home', by: x.by, mine: x.by === person.name });
   const soon = (x) => ({ id: x.id, children: x.child_ids, what: t(x.what), start: x.start, arrive_by: x.arrive_by, where: x.where, private: x.parents_only });
   const ideas = (c) => (c.ideas || []).map((x) => ({ title: t(x.title), text: t(x.text) }));
   const page = (c) => c.today && { cards: c.today.cards.map((x) => ({ ...x, title: t(x.title), text: t(x.text) })), meals: c.today.meals.map((m) => ({ name: t(m.name), how: t(m.how_to_serve) })) };

@@ -45,9 +45,9 @@ Start the program with `npm start`. To connect Claude Code, run:
 
 The app is a private web page that anyone with access can save to their phone's Home Screen. One large microphone button is on every screen. It has no fields, and no screen should ever add one.
 
-The front pages are only for today. Each child and pet has a page with at most three things to know, and Chat has two parts. "Our day" asks how the day went and lists what everyone said today, whichever child it was about. "Advice" is a conversation in which people speak and the app writes back. Everything else is in the menu: the week, growth, meals, games, milestones, shopping and more. Keep it that way, because the front pages only work if they can be read at a glance.
+The front pages are only for today. Each child and pet has a page with at most three things to know. Shopping has a list for groceries, one for the children's things and one for the cook. Chat has two parts. "Our day" asks how the day went and lists what everyone said today, whichever child it was about. "Advice" is a conversation in which people speak and the app writes back. Everything else is in the menu: the week, growth, meals, games, milestones and more. Keep it that way, because the front pages only work if they can be read at a glance.
 
-`today.js` writes the front pages early each morning from the last ten days, the experts' advice, the story times and whatever the parents say they want to focus on. When a parent changes the focus, that child's page is rewritten. Everyone reads these pages, so they are made only from what everyone may see.
+`today.js` writes the front pages early each morning from the last ten days, the experts' advice, the story times and whatever the parents say they want to focus on. A teacher's report about something a child finds hard, such as taking turns, sets that child's skill for the week. When a parent changes the focus, that child's page is rewritten. Everyone reads these pages, so they are made only from what everyone may see.
 
 The daily question goes to each person once a day, or once a week for a parent who gets the weekly summary. It appears in the app and never as a notification. While someone is talking, the screen suggests a few things they could mention.
 
@@ -65,7 +65,7 @@ The menu also has ideas for each age, and the milestones from the Centers for Di
 
 ## Email
 
-The app can read a few kinds of email for a parent: notes from daycare, and receipts that show what was bought. It is off until you set `MAIL_ACCOUNT`, and it needs the `gog` command signed in to that account. `mail.js` lists the only senders it asks for, and it opens each message in read-only mode. It checks once an hour, and saves dates, notes about the children and the food and children's things that were bought. It leaves out medicine and personal purchases. The sign-in itself may allow more than the program uses, so keep the computer safe.
+The app can read a few kinds of email for a parent: notes from daycare, and receipts that show what was bought. It is off until you set `MAIL_ACCOUNT`, and it needs the `gog` command signed in to that account. `mail.js` lists the only senders it asks for, and it opens each message in read-only mode. It checks once a day, at about 3 AM, and saves dates, notes about the children and the food and children's things that were bought. It leaves out medicine and personal purchases. The sign-in itself may allow more than the program uses, so keep the computer safe.
 
 ## Pets
 

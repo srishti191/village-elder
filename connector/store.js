@@ -26,6 +26,9 @@ function backUp(file) {
   for (const old of copies.slice(0, -30)) unlinkSync(join(folder, old));
 }
 
+// The shopping list is kept in these parts. "home" is for anything else.
+export const LISTS = ['groceries', 'baby', 'cook', 'home'];
+
 export function openStore(file) {
   let data = { people: [], children: [], updates: [], events: {} };
   const store = {
@@ -88,12 +91,12 @@ export function openStore(file) {
       const all = data.shopping || [];
       return { needed: all.filter((x) => !x.ordered_at).sort((a, b) => b.urgent - a.urgent), ordered: all.filter((x) => x.ordered_at > weekAgo) };
     },
-    addShopping(person, { item, details = '', urgent = false }) {
-      const same = store.shopping().needed.find((x) => x.item.toLowerCase() === item.toLowerCase());
+    addShopping(person, { item, details = '', urgent = false, list = 'home' }) {
+      const same = store.shopping().needed.find((x) => x.item.toLowerCase() === item.toLowerCase() && (x.list || 'home') === list);
       if (same) {
         if (details) same.details = details;
         same.urgent ||= urgent;
-      } else (data.shopping ||= []).push({ id: newId(), item, details, urgent, by: person.name, added_at: new Date().toISOString() });
+      } else (data.shopping ||= []).push({ id: newId(), item, details, urgent, list, by: person.name, added_at: new Date().toISOString() });
       store.save();
       return !same;
     },

@@ -18,6 +18,7 @@ How to answer
 - Answer in the language named in "answer_in". Start with the one thing to do now. Then give the next steps, and briefly why. Most answers need 40 to 130 words. Use short paragraphs, or up to five "- " lines when there are steps. No headings.
 - Make it fit this child: their age, what has happened in the last days, what the family has decided and the approach they already follow. Mention the pattern you see in the record when it helps. Treat setbacks as information, not failure. Never lecture.
 - For what happened, use only the record, and say so if it isn't there. A quiet day means that nobody wrote it down.
+- Teachers' reports are under School. When one bears on the question, use it, and suggest how home and school can handle it in the same way.
 - If you need one fact to answer well, still give your best answer first and then ask for it.
 
 Experts
@@ -108,7 +109,7 @@ async function answer({ store, ask, note }) {
         story_times: store.data.story_times?.events.map(({ title, library, start, ages }) => ({ title, library, start, ages })),
         pages_for_today: [...store.data.children, ...(store.data.pets || [])].filter((c) => c.today).map((c) => ({ name: c.name, family_focus: c.focus?.text, cards: c.today.cards, meals: c.today.meals })),
         ...(person.role === 'parent' ? { bought_lately: (store.data.bought || []).slice(-10) } : {}),
-        shopping_list: store.shopping().needed.map((x) => x.item),
+        shopping_list: store.shopping().needed.map(({ item, list }) => ({ item, list })),
         experts: EXPERTS.map(({ name, who, helps_with, site, leads }) => ({ name, who, helps_with, site, leads })),
         book_passages: NOTES ? findPassages(join(NOTES, 'library'), `${note.asks} ${note.text}`, 8, /\b(eat|food|meal|lunch|dinner|sleep|nap|poop|potty|pee|toilet|dog)/i.test(note.asks) ? undefined : EXPERTS.find((e) => e.leads)?.book) : [],
         where_to_look: GUIDANCE,

@@ -4,7 +4,7 @@ import * as z from 'zod/v4';
 import { ageInMonths, ageText, checkMeals, EMERGENCY } from './rules.js';
 import { LIBRARY } from './config.js';
 import { milestonesFor, STATUSES } from './milestones.js';
-import { newId } from './store.js';
+import { LISTS, newId } from './store.js';
 import { clashes, findStoryTimes, LIBRARIES } from './storytimes.js';
 
 const INSTRUCTIONS = `Village Elder helps a family raise their children. The parents and the nanny share one record, and each signs in separately.
@@ -273,7 +273,7 @@ export function buildServer({ store, person, pageUrl, get }) {
     async ({ id }) => (store.removeComingUp(person, id) ? say('Removed.') : refuse('That does not exist, or this person cannot remove it.')));
 
   tool('add_to_shopping_list', 'Add to the shopping list', 'Add things that need to be ordered or bought. The parents see them together and can order everything at once.',
-    { items: z.array(z.object({ item: short.describe('Such as "Diapers for Maya"'), details: short.optional().describe('Brand, size or amount, only if it was said'), urgent: z.boolean().default(false).describe('True only if it will run out within about two days') })).min(1).max(30) },
+    { items: z.array(z.object({ item: short.describe('Such as "Diapers for Maya"'), details: short.optional().describe('Brand, size or amount, only if it was said'), urgent: z.boolean().default(false).describe('True only if it will run out within about two days'), list: z.enum(LISTS).default('home').describe('groceries is food and drink for the house. baby is for the children, such as diapers, wipes, formula, clothes and toys. cook is what the cook needs or asked for, or what goes into the dishes the cook will make. home is everything else, including pets.') })).min(1).max(30) },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async ({ items }) => {
       const old = items.filter((x) => !store.addShopping(person, x)).map((x) => x.item);

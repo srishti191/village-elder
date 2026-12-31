@@ -23,6 +23,7 @@ ${EXPERT_RULE}
 - cards: exactly the number asked for in how_many_cards, most useful first, using only the kinds in kinds_allowed.
   - "feeling": what this child may be going through emotionally at this age and in these days, and the one thing to say or do about it. Say "may", because nobody can be sure. Start with the expert who leads on feelings where their advice fits.
   - "skill": one skill to help this child with this week, and how to practice it today. Keep the skill from the last page for about a week, unless the focus or the days since then call for another, but give a new way to practice it.
+    Teachers' reports come first. If from_school describes trouble with something, such as grabbing, hitting or not taking turns, or the teachers asked the family to work on something, the skill is that exact one, practiced at home in the same kind of moment. For grabbing a toy, that means waiting for and taking turns with a wanted toy, not a different skill. Keep it for at least a week after the newest report, unless the family has set a focus. Let the feeling and the play card help with it too. Never shame the child, and don't retell the incident.
   - "play": one thing to play together for five to ten minutes, with things found in any home. Don't repeat recent_games.
 - If the family has set a focus, the cards should serve it.
 - Fit the child's age and what they are learning. Everything a baby plays with must be too big to fit in the mouth, and an adult stays close.
@@ -48,7 +49,8 @@ export const storiesToday = (store, c, now = localTime()) => (store.data.story_t
 async function childPage({ store, ask, c, today }) {
   const months = ageInMonths(c.birth_date), kinds = kindsFor(months), meals = months >= 6 ? 2 : 0;
   const since = localTime(new Date(Date.now() - 10 * 864e5));
-  const updates = store.updatesFor(EVERYONE, c.id).filter((u) => u.when >= since || u.topic === 'Likes and dislikes').slice(0, 120);
+  const school = localTime(new Date(Date.now() - 21 * 864e5));
+  const updates = store.updatesFor(EVERYONE, c.id).filter((u) => u.when >= since || (u.topic === 'School' && u.when >= school) || u.topic === 'Likes and dislikes').slice(0, 120);
   const tips = tipsFor(months);
   const lately = updates.filter((u) => ['Mood', 'School', 'New skill', 'Pee and potty'].includes(u.topic)).slice(0, 8).map((u) => u.text).join(' ');
   const look = (q, n, first) => (NOTES ? findPassages(join(NOTES, 'library'), q, n, first) : []);
@@ -61,7 +63,8 @@ async function childPage({ store, ask, c, today }) {
     today, weekday: new Date(`${today}T12:00`).toLocaleDateString('en-US', { weekday: 'long' }),
     child: { name: c.name, age: ageText(c.birth_date), allergies: c.allergies, daily_times: c.busy, instructions: (c.care || []).map((x) => x.text), health_points: summaries(c).map((s) => s.summary) },
     kinds_allowed: kinds, how_many_cards: kinds.length, how_many_meals: meals, family_focus: c.focus?.text || null,
-    lately: updates.map(({ when, topic, text, amount }) => ({ when, topic, text, amount })),
+    from_school: updates.filter((u) => u.topic === 'School').map(({ when, text }) => ({ when, text })),
+    lately: updates.filter((u) => u.topic !== 'School').map(({ when, topic, text, amount }) => ({ when, topic, text, amount })),
     milestones_marked: listFor(c).filter((m) => m.status !== 'not marked').map(({ text, status }) => ({ text, status })),
     milestones_nobody_has_marked: listFor(c).filter((m) => m.status === 'not marked').map((m) => m.text),
     recent_games: (c.ideas || []).map((x) => x.title),
@@ -85,23 +88,26 @@ async function petPage({ store, ask, c: p, today }) {
   return { cards: [{ kind: 'game', ...game }], meals: [] };
 }
 
+// What a page depends on besides the day: the family's focus and the newest word from school.
+const stamp = (store, c) => [c.focus?.at, store.updatesFor(EVERYONE, c.id).find((u) => u.topic === 'School')?.id].filter(Boolean).join(' ');
+
 // Runs every half minute. A new page is written from 4 AM, or as soon as the
-// family changes a child's focus. Until it is ready, the last one stays.
+// family changes a child's focus or a teacher's report arrives. Until it is ready, the last one stays.
 const next = new Map();
 export async function writeToday({ store, ask, now = new Date() }) {
   store.load();
   const today = localTime(now).slice(0, 10);
   const all = [...store.data.children, ...(store.data.pets || [])];
-  const due = all.filter((c) => !(next.get(c.id) > +now) && (!c.today || (c.today.date !== today && now.getHours() >= 4) || (c.focus?.at || '') !== (c.today.focus || '')));
+  const due = all.filter((c) => !(next.get(c.id) > +now) && (!c.today || (c.today.date !== today && now.getHours() >= 4) || stamp(store, c) !== (c.today.stamp || '')));
   await Promise.all(due.map(async (c) => {
     next.set(c.id, +now + 10 * 60_000);
-    const focus = c.focus?.at || '';
+    const made = stamp(store, c);
     try {
       const page = await (store.child(c.id) ? childPage : petPage)({ store, ask, c, today });
       store.load();
       const fresh = [...store.data.children, ...(store.data.pets || [])].find((x) => x.id === c.id);
       if (!fresh) return;
-      fresh.today = { date: today, focus, ...page };
+      fresh.today = { date: today, stamp: made, ...page };
       // Games are kept for the list of ideas in the menu.
       const games = page.cards.filter((x) => ['play', 'game'].includes(x.kind)).map(({ title, text }) => ({ title, text }));
       fresh.ideas = [...games, ...(fresh.ideas || []).filter((x) => !games.some((g) => g.title === x.title))].slice(0, 20);

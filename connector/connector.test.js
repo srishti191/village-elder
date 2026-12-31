@@ -151,6 +151,9 @@ test('disagreements are kept or raised, never settled silently', async () => {
 test('the nanny asks for things and a parent orders them together', async () => {
   const f = await family();
   await f.nanny.call('add_to_shopping_list', { items: [{ item: 'Diapers for Maya', details: 'Size 5', urgent: true }, { item: 'Diapers for Leo' }] });
+  await f.mom.call('add_to_shopping_list', { items: [{ item: 'Onions', list: 'cook' }] });
+  assert.equal((await f.mom.state()).shopping.find((x) => x.item === 'Onions').list, 'cook');
+  await f.mom.call('remove_from_shopping_list', { id: f.store.shopping().needed.find((x) => x.item === 'Onions').id });
   assert.match((await f.dad.call('add_to_shopping_list', { items: [{ item: 'diapers for leo', details: 'Size 4' }] })).text, /now has 2[^]*Already on it/);
   await f.nanny.call('add_to_shopping_list', { items: [{ item: '<i>Wipes</i>' }] });
   const list = async (p) => JSON.parse((await p.call('read_shopping_list', {})).text);
@@ -220,7 +223,7 @@ test('someone talks, and the note is sorted, shown and can be undone', async () 
   const form = await (await f.nanny.web('/')).text();
   assert.ok(form.includes('Tap and talk') && !/<(input|textarea|select|form)/.test(form));
 
-  reply = sorted({ entries: [entry(['Maya'], 'Food', 'Ate dal.', { amount: 'Most' }), entry(['Maya', 'Leo'], 'Other', 'Tomorrow?', { when: '2999-01-01T10:00', parents_only: true })], shopping: [{ item: 'Wipes', details: '', urgent: true }], measurements: [{ child: 'Leo', weight_lb: 20, height_in: null }], weekly_topics: ['Not for a nanny'] });
+  reply = sorted({ entries: [entry(['Maya'], 'Food', 'Ate dal.', { amount: 'Most' }), entry(['Maya', 'Leo'], 'Other', 'Tomorrow?', { when: '2999-01-01T10:00', parents_only: true })], shopping: [{ item: 'Wipes', details: '', urgent: true, list: 'baby' }], measurements: [{ child: 'Leo', weight_lb: 20, height_in: null }], weekly_topics: ['Not for a nanny'] });
   const id = await (await voice()).text();
   await settle();
   const u = f.store.data.updates;
@@ -662,17 +665,20 @@ test('only the listed senders are read, and each email once', async () => {
   const f = await family();
   const seen = [], queries = [];
   const read = async (...a) => {
-    if (a[2] === 'search') { queries.push(a[3]); return { messages: a[3].includes('tadpoles') ? [{ id: 'm1' }, { id: 'm2' }] : [] }; }
+    if (a[2] === 'search') { queries.push(a[3]); return { messages: a[3].includes('tadpoles') ? [{ id: 'm1', subject: 'Incident for Leo - 3:35 PM' }, { id: 'm2' }, { id: 'm3', subject: 'Leo at Oak Preschool - 9:58 AM' }] : [] }; }
     return { headers: { from: a[2] === 'm1' ? 'School <updates@tadpoles.com>' : '"updates@tadpoles.com" <bad@example.com>', subject: 'Note', date: 'x' }, body: '<p>Leo shared.</p>' };
   };
   const ask = async (q) => { seen.push(...q.about.emails.map((e) => e.id)); return q.shape.parse({ school: [{ child: 'Leo', text: 'Shared a toy.', when: `${today}T00:00` }], coming_up: [], to_buy: [], bought: [], now_ordered: [] }); };
-  const now = Date.now();
+  const now = new Date().setHours(9, 0, 0, 0);
   await readMail({ store: f.store, ask, read, account: '', now: new Date(now) });
   assert.equal(queries.length, 0);
   await readMail({ store: f.store, ask, read, account: 'a@example.com', now: new Date(now) });
-  await readMail({ store: f.store, ask, read, account: 'a@example.com', now: new Date(now + 2 * 36e5) });
+  await readMail({ store: f.store, ask, read, account: 'a@example.com', now: new Date(now + 864e5) });
+  const asked = queries.length;
+  await readMail({ store: f.store, ask, read, account: 'a@example.com', now: new Date(now + 864e5 + 2 * 36e5) });
+  assert.equal(queries.length, asked); // Once a day.
   assert.deepEqual(seen, ['m1']);
-  assert.ok(queries.every((q) => /^from:\S+@(tadpoles|costco|amazon)\.com /.test(q)));
+  assert.ok(queries.every((q) => /^from:\S+@(tadpoles|costco)\.com /.test(q)));
   assert.equal((await f.nanny.state()).children.find((c) => c.name === 'Leo').school[0].text, 'Shared a toy.');
   await f.end();
 });
