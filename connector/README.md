@@ -10,7 +10,7 @@ Parents and a nanny share one record of the children. Each person signs in separ
 | Add appointments and see them | Yes | Yes |
 | Cancel appointments | Any | Only their own |
 | Add to the shopping list and see it | Yes | Yes |
-| Mark things as ordered | Yes | No |
+| Change the shopping list and mark things as bought | Yes | Yes |
 | Correct a height or weight | Yes | No |
 | Remove an allergy | Yes | No |
 | Write care instructions and plans, and add children | Yes | No |
@@ -45,13 +45,13 @@ Start the program with `npm start`. To connect Claude Code, run:
 
 The app is a private web page that anyone with access can save to their phone's Home Screen. One large microphone button is on every screen. It has no fields, and no screen should ever add one.
 
-The front pages are only for today. Each child and pet has a page with at most three things to know. Shopping has a list for groceries, one for the children's things and one for the cook. Chat has two parts. "Our day" asks how the day went and lists what everyone said today, whichever child it was about. "Advice" is a conversation in which people speak and the app writes back. Everything else is in the menu: the week, growth, meals, games, milestones and more. Keep it that way, because the front pages only work if they can be read at a glance.
+The front pages are only for today. Each child and pet has a page that starts with at most three things to know. Below them is what someone looking after the child needs at hand: the plan for the day, what has happened so far, what to make, what to remember and what is coming up. Shopping has a list for groceries, one for the children's things and one for the cook. Chat has two parts. "Our day" asks how the day went and lists what everyone said today, whichever child it was about. "Advice" is a conversation in which people speak and the app writes back. Everything else is in the menu: the week, growth, meals, games, milestones and more. Keep it that way, because the front pages only work if the top of each one can be read at a glance.
 
 `today.js` writes the front pages early each morning from the last ten days, the experts' advice, the story times and whatever the parents say they want to focus on. A teacher's report about something a child finds hard, such as taking turns, sets that child's skill for the week. When a parent changes the focus, that child's page is rewritten. Everyone reads these pages, so they are made only from what everyone may see.
 
 The daily question goes to each person once a day, or once a week for a parent who gets the weekly summary. It appears in the app and never as a notification. While someone is talking, the screen suggests a few things they could mention.
 
-People use the same button to say what happened, add or cancel an appointment, ask for something to be bought, ask a question, correct a mistake or move their reminder. Parents can also give lasting instructions and say what they have ordered. The words are saved first and sorted afterwards, so a failure never loses them. The app then shows what was saved, with one button to undo it. It asks at most one question, and only when a child's health or safety depends on the answer. Open screens update by themselves every few seconds.
+People use the same button to say what happened, add or cancel an appointment, ask for something to be bought, ask a question, correct a mistake or move their reminder. Anyone can change the shopping list or say what was bought. Parents can also give lasting instructions. The words are saved first and sorted afterwards, so a failure never loses them. The app then shows what was saved, with one button to undo it. It asks at most one question, and only when a child's health or safety depends on the answer. Open screens update by themselves every few seconds.
 
 `ui.js` runs on the phone and `state.js` decides what each person sees. `listen.js` receives the recording. `local-ai.js` turns it into words on this computer, deletes it and sends the words to Claude. Claude has no tools there and can only answer in a fixed shape, which `organise.js` checks before saving. Only the speaker can see their exact words, which are deleted after a week.
 

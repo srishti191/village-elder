@@ -52,8 +52,11 @@ Pets
 Milestones
 - If the note shows that a child does something on their milestone list, give its id with "doing it". Use "working on it" if they are trying or have done it only once, "not yet" only if they say the child does not do it, and "not marked" to clear a mistaken mark. Match by meaning, but don't stretch. Also make an entry under New skill.
 
+Shopping changes
+- When someone changes or takes off something already on the shopping list, such as "make that two dozen eggs" or "we don't need wipes after all", give its id here. Set only what changes and use null for the rest. Don't also add it again.
+
 Ordered
-- Only when a parent says that they have ordered or bought something on the shopping list. Give the ids of those items.
+- Only when someone says that they have ordered or bought something on the shopping list. Give the ids of those items.
 
 Reminder
 - Only when the speaker asks to change their own daily reminder. Give the time as HH:MM on a 24-hour clock. Give days, with Sunday as 0, only if they named days.
@@ -84,6 +87,7 @@ function shapeFor(store) {
     pet_care: z.array(z.object({ pet: z.string(), item: text(120), done_on: z.string().regex(/^\d{4}-\d\d-\d\d$/), next_due: z.string().regex(/^\d{4}-\d\d-\d\d$/).nullable() })).max(10),
     milestones: z.array(z.object({ child: z.enum(names), id: z.string(), status: z.enum(STATUSES) })).max(20),
     focus: z.array(z.object({ child: z.enum(names), text: text(300) })).max(6),
+    shopping_changes: z.array(z.object({ id: z.string(), item: text(120).nullable(), details: z.string().max(120).nullable(), list: z.enum(LISTS).nullable(), urgent: z.boolean().nullable(), remove: z.boolean() })).max(20),
     ordered: z.array(z.string()).max(50),
     reminder: z.object({ time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), days: z.array(z.number().int().min(0).max(6)).max(7).nullable() }).nullable(),
     asks: z.string().max(600).nullable(),
@@ -114,7 +118,7 @@ export function checkInDue(store, person, now = new Date()) {
 function apply(store, person, note, sorted) {
   const now = localTime();
   const oldest = localTime(new Date(Date.now() - 8 * 864e5));
-  const made = { updates: [], shopping: [], growth: [], topics: [], corrected: [], care: [], ordered: [], coming: [], cancelled: [], milestones: [], pets: [], focus: [] };
+  const made = { updates: [], shopping: [], growth: [], topics: [], corrected: [], care: [], ordered: [], coming: [], cancelled: [], milestones: [], pets: [], focus: [], changed: [] };
   for (const id of sorted.corrects) {
     const old = store.data.updates.find((u) => u.id === id && u.by_id === person.id);
     if (old && store.removeUpdate(person, id)) made.corrected.push(old);
@@ -122,6 +126,10 @@ function apply(store, person, note, sorted) {
   for (const e of sorted.entries) {
     const real = /^\d{4}-\d\d-\d\dT\d\d:\d\d$/.test(e.when) && !Number.isNaN(Date.parse(e.when)) && e.when <= now && e.when >= oldest;
     made.updates.push(store.addUpdate(person, { child_ids: [...new Set(e.children)].map((n) => store.anyone(n).id), topic: e.topic, text: e.text, amount: e.amount, oz: e.oz, stool: e.stool, where: e.where, times: e.times, when: real ? e.when : now, parents_only: e.parents_only }).id);
+  }
+  for (const x of sorted.shopping_changes) {
+    const before = store.changeShopping(person, x);
+    if (before) made.changed.push({ before, removed: x.remove });
   }
   for (const s of sorted.shopping) if (store.addShopping(person, s)) made.shopping.push(store.data.shopping.at(-1).id);
   for (const m of sorted.measurements) {
@@ -160,10 +168,10 @@ function apply(store, person, note, sorted) {
       made.focus.push({ child: c.id, before: c.focus || null });
       c.focus = { text: x.text, by: person.name, at: new Date().toISOString() };
     }
-    const waiting = store.shopping().needed.map((x) => x.id);
-    made.ordered = [...new Set(sorted.ordered)].filter((id) => waiting.includes(id));
-    if (made.ordered.length) store.markOrdered(person, made.ordered);
   }
+  const waiting = store.shopping().needed.map((x) => x.id);
+  made.ordered = [...new Set(sorted.ordered)].filter((id) => waiting.includes(id));
+  if (made.ordered.length) store.markOrdered(person, made.ordered);
   if (sorted.reminder) {
     const p = store.data.people.find((x) => x.id === person.id);
     const before = p.reminder || defaultReminder(p);
@@ -180,9 +188,13 @@ export function undoNote(store, person, id) {
   const note = notesFor(store, person).find((n) => n.id === id && n.status === 'done');
   if (!note) return false;
   const d = store.data;
-  const { updates, shopping, growth, topics, corrected, care = [], ordered = [], coming = [], cancelled = [], milestones = [], pets = [], focus = [], reminder } = note.made;
+  const { updates, shopping, growth, topics, corrected, care = [], ordered = [], coming = [], cancelled = [], milestones = [], pets = [], focus = [], changed = [], reminder } = note.made;
   d.updates = [...d.updates.filter((u) => !(updates.includes(u.id) && u.by_id === person.id)), ...corrected];
   d.shopping = (d.shopping || []).filter((x) => x.ordered_at || !shopping.includes(x.id));
+  for (const { before, removed } of changed.toReversed()) {
+    const x = d.shopping.find((y) => y.id === before.id);
+    if (x) Object.assign(x, before); else if (removed) d.shopping.push(before);
+  }
   for (const c of [...d.children, ...(d.pets || [])]) c.growth = (c.growth || []).filter((g) => !growth.includes(g.id));
   for (const c of d.children) c.care = (c.care || []).filter((x) => !care.includes(x.id));
   for (const x of pets) {
@@ -237,7 +249,7 @@ export async function sortNotes({ store, ask, now = () => Date.now() }) {
           already_recorded: [...new Set([...kids, ...(store.data.pets || [])].flatMap((c) => store.updatesFor(person, c.id)))].filter((u) => u.when >= recent).map((u) => ({ id: u.id, children: u.child_ids.map((id) => store.named(id)), topic: u.topic, text: u.text, amount: u.amount, when: u.when, by: u.by_id === person.id ? 'the speaker' : u.by })),
           already_coming_up: store.comingUp(person, localTime().slice(0, 10)).map(({ id, child_ids, what, start, arrive_by, where }) => ({ id, children: child_ids.map((c) => store.named(c)), what, start, arrive_by, where })),
           ...(note.shopping ? { on_the_shopping_page: true } : {}),
-          shopping_list: store.shopping().needed.map(({ id, item, list }) => ({ id, item, list })),
+          shopping_list: store.shopping().needed.map(({ id, item, details, list }) => ({ id, item, details, list })),
           ...(earlier?.question ? { earlier_note: earlier.text, our_question: earlier.question } : {}),
         } });
       } catch (e) {

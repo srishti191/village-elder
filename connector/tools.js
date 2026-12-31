@@ -296,7 +296,11 @@ export function buildServer({ store, person, pageUrl, get }) {
       return say({ topics: me.topics || [], sent: me.weekly ? `${['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][me.weekly.day]} at ${me.weekly.time}` : 'Off. They can turn it on from the Your week page.' });
     });
 
-  if (parent) tool('mark_ordered', 'Mark as ordered', 'Record that a parent has ordered items. Use it only after they say so. It does not buy anything.',
+  tool('change_shopping_item', 'Change a shopping item', 'Change the name, details, list or urgency of something on the shopping list. Anyone can change any item.',
+    { id: z.string(), item: short.optional(), details: z.string().trim().max(200).optional(), list: z.enum(LISTS).optional(), urgent: z.boolean().optional() }, { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    async (x) => (store.changeShopping(person, x) ? say('Saved.') : refuse('That item is not on the list.')));
+
+  tool('mark_ordered', 'Mark as ordered or bought', 'Record that items were ordered or bought. Use it only after they say so. It does not buy anything.',
     { ids: z.array(z.string()).min(1).max(100) }, { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async ({ ids }) => {
       const done = store.markOrdered(person, ids);

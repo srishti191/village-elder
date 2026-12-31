@@ -102,14 +102,32 @@ export function openStore(file) {
     },
     markOrdered(person, ids) {
       const found = store.shopping().needed.filter((x) => ids.includes(x.id));
-      if (person.role !== 'parent' || found.length !== new Set(ids).size) return null;
+      if (found.length !== new Set(ids).size) return null;
       for (const x of found) Object.assign(x, { ordered_at: new Date().toISOString(), ordered_by: person.name });
       store.save();
       return found;
     },
+    // For something marked by mistake.
+    needAgain(person, id) {
+      const x = store.shopping().ordered.find((y) => y.id === id);
+      if (!x) return false;
+      delete x.ordered_at; delete x.ordered_by;
+      store.save();
+      return true;
+    },
+    // Everyone with access shares the list, so anyone can change any of it. Gives back what was there before.
+    changeShopping(person, { id, item, details, list, urgent, remove }) {
+      const x = store.shopping().needed.find((y) => y.id === id);
+      if (!x) return null;
+      const before = { ...x };
+      if (remove) data.shopping = data.shopping.filter((y) => y !== x);
+      else Object.assign(x, item ? { item } : {}, details != null ? { details } : {}, list ? { list } : {}, urgent != null ? { urgent } : {});
+      store.save();
+      return before;
+    },
     removeShopping(person, id) {
       const x = store.shopping().needed.find((y) => y.id === id);
-      if (!x || (person.role !== 'parent' && x.by !== person.name)) return false;
+      if (!x) return false;
       data.shopping = data.shopping.filter((y) => y !== x);
       store.save();
       return true;

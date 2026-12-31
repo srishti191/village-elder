@@ -117,6 +117,7 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
     if (url.pathname.startsWith('/shopping/') && req.method === 'POST') {
       const form = await req.formData();
       if (url.pathname === '/shopping/ordered') store.markOrdered(person, form.getAll('id').map(String));
+      if (url.pathname === '/shopping/back') store.needAgain(person, String(form.get('id')));
       if (url.pathname === '/shopping/remove') store.removeShopping(person, form.get('id'));
       return send(null, 204);
     }

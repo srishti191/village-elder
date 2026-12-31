@@ -30,11 +30,17 @@ ${EXPERT_RULE}
 - Fit the child's age and what they are learning. Everything a baby plays with must be too big to fit in the mouth, and an adult stays close.
 - Things nobody has marked on the milestone list are unknown, not missing. Never suggest that the child is behind.
 - meals: exactly the number asked for in how_many_meals. Give simple meal ideas, for lunch at home or for the lunchbox and dinner if the child goes to school, that differ from what they ate in the last days, follow the family's food rules and use what was cooked or bought lately when you know it. Say how to serve it safely at this age. List every ingredient.
-- Never mention medicine, supplements, test results or weight.`;
+- day: today in order, in five to eight short lines, for someone who has never looked after this child. Use only what daily_times, instructions and lately say: waking, meals, drinks, naps, school, outings, potty, dinner and bedtime. time is HH:MM only when the family gave that time, and otherwise null. Put each line where it belongs in the day. "what" has at most five words. "how" has at most 15 words and keeps the family's own amounts and rules, or is empty. Leave out story times, which are added separately. If today is a public holiday, write "If school is open" for school.
+- remember: the numbers of the two or three instructions that matter most today and are easiest to forget. Prefer ones about safety, and ones that aren't already in day.
+- moment: one small thing to do during ordinary care today. For a baby, a song or words to say while changing, feeding or walking. For an older child, a way to connect at pickup, in the bath or at bedtime. "when" says when, in at most four words.
+- Never suggest medicine or supplements, and never mention test results or weight. In day, you may repeat what an instruction says to put in food or drinks, exactly as written.`;
 
 const PET = `You write today's page for a family's pet. You get JSON with the pet and the last page.
 ${VOICE}
-- Give one cute five-minute game to play with this pet today, besides walks, that suits the species, breed and age and uses things found in any home. Say how to play it. Don't repeat recent_games.
+- game: one cute five-minute game to play with this pet today, besides walks, that suits the species, breed and age and uses things found in any home. Say how to play it. Don't repeat recent_games.
+- cuddle: one sweet way to give this pet attention today that children in the home could join, with an adult beside them.
+- care: one small care job that suits the breed and takes a few minutes, such as brushing behind the ears, checking paws or wiping eyes. No medicine, and nothing a vet should do. Rotate it from the last page.
+- know: one useful thing to know about this breed at this age, in one sentence. Only say what is widely agreed.
 - It must be safe. No long jumps for a small dog, nothing small enough to swallow, and no food except the pet's usual food.`;
 
 const words = (n) => z.string().trim().min(1).max(n);
@@ -59,11 +65,14 @@ async function childPage({ store, ask, c, today }) {
   const shape = z.object({
     school_concern: z.string().max(200).nullable(),
     cards: z.array(z.object({ kind: z.enum([...new Set(kinds)]), title: words(80), text: words(320), expert: z.enum(names).nullable() })).length(kinds.length),
+    day: z.array(z.object({ time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(), what: words(80), how: z.string().trim().max(200) })).min(3).max(9),
+    remember: z.array(z.number().int().min(1)).max(3),
+    moment: z.object({ when: words(50), title: words(80), text: words(320), expert: z.enum(names).nullable() }),
     meals: z.array(z.object({ name: words(90), how_to_serve: words(260), ingredients: z.array(words(60)).min(1).max(15) })).length(meals),
   });
   const page = await ask({ rules: CHILD, shape, about: {
     today, weekday: new Date(`${today}T12:00`).toLocaleDateString('en-US', { weekday: 'long' }),
-    child: { name: c.name, age: ageText(c.birth_date), allergies: c.allergies, daily_times: c.busy, instructions: (c.care || []).map((x) => x.text), health_points: summaries(c).map((s) => s.summary) },
+    child: { name: c.name, age: ageText(c.birth_date), allergies: c.allergies, daily_times: c.busy, instructions: (c.care || []).map((x, n) => ({ number: n + 1, text: x.text })), health_points: summaries(c).map((s) => s.summary) },
     kinds_allowed: kinds, how_many_cards: kinds.length, how_many_meals: meals, family_focus: c.focus?.text || null,
     from_school: updates.filter((u) => u.topic === 'School').map(({ when, text }) => ({ when, text })),
     lately: updates.filter((u) => u.topic !== 'School').map(({ when, topic, text, amount }) => ({ when, topic, text, amount })),
@@ -71,7 +80,7 @@ async function childPage({ store, ask, c, today }) {
     milestones_nobody_has_marked: listFor(c).filter((m) => m.status === 'not marked').map((m) => m.text),
     recent_games: (c.ideas || []).map((x) => x.title),
     // After news from school or a new focus, the last page would only hold the skill back.
-    last_page: c.today && c.today.stamp === stamp(store, c) && { date: c.today.date, cards: c.today.cards, meals: c.today.meals },
+    last_page: c.today && c.today.stamp === stamp(store, c) && { date: c.today.date, cards: c.today.cards, meals: c.today.meals, moment: c.today.moment },
     expert_who_leads_on: Object.fromEntries(EXPERTS.filter((e) => e.leads).map((e) => [e.leads, e.name])),
     expert_tips: tips.map(({ kind, title, text, expert }) => ({ kind, title, text, expert })),
     book_passages: [...(kinds.includes('feeling') ? look(`feelings behavior tantrum connection ${lately} ${c.focus?.text || ''}`, 6, EXPERTS.find((e) => e.leads)?.book) : []), ...(meals ? look('lunch meal ideas easy finger food recipe', 4) : [])],
@@ -80,20 +89,21 @@ async function childPage({ store, ask, c, today }) {
   // The same checks as a weekly plan. A meal that fails is left out.
   page.meals = page.meals.filter((m) => !checkMeals(c, [m]).length);
   const link = (x) => tips.find((t) => t.expert === x.expert && t.kind === x.kind && x.expert)?.url;
-  return { cards: page.cards.map((x) => ({ ...x, expert: x.expert || undefined, url: link(x) })), meals: page.meals };
+  return { cards: page.cards.map((x) => ({ ...x, expert: x.expert || undefined, url: link(x) })), meals: page.meals, day: page.day, moment: { ...page.moment, expert: page.moment.expert || undefined }, remember: [...new Set(page.remember)].map((n) => c.care?.[n - 1]?.id).filter(Boolean) };
 }
 
 async function petPage({ store, ask, c: p, today }) {
-  const { game } = await ask({ rules: PET, shape: z.object({ game: z.object({ title: words(80), text: words(320) }) }), about: {
+  const card = z.object({ title: words(80), text: words(320) });
+  const { game, cuddle, care, know } = await ask({ rules: PET, shape: z.object({ game: card, cuddle: card, care: card, know: words(300) }), about: {
     today, pet: { name: p.name, kind: p.kind, breed: p.breed, age: p.birth_date && ageText(p.birth_date), weight_lb: (p.growth || []).toSorted((a, b) => a.date.localeCompare(b.date)).at(-1)?.weight_lb, facts: p.facts.filter((f) => !f.parents_only) },
     lately: store.updatesFor(EVERYONE, p.id).slice(0, 10).map(({ when, text }) => ({ when, text })), last_page: p.today?.cards, recent_games: (p.ideas || []).map((x) => x.title),
   } });
-  return { cards: [{ kind: 'game', ...game }], meals: [] };
+  return { cards: [{ kind: 'game', ...game }, { kind: 'cuddle', ...cuddle }, { kind: 'care', ...care }], meals: [], know };
 }
 
 // What a page depends on besides the day: the family's focus and the newest word from school.
 // Raise the number after changing the rules above, and every page is written again.
-const stamp = (store, c) => ['rules 2', c.focus?.at, store.updatesFor(EVERYONE, c.id).find((u) => u.topic === 'School')?.id].filter(Boolean).join('+');
+const stamp = (store, c) => ['rules 3', c.focus?.at, store.updatesFor(EVERYONE, c.id).find((u) => u.topic === 'School')?.id].filter(Boolean).join('+');
 
 // Runs every half minute. A new page is written from 4 AM, or as soon as the
 // family changes a child's focus or a teacher's report arrives. Until it is ready, the last one stays.

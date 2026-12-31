@@ -160,9 +160,22 @@ test('the nanny asks for things and a parent orders them together', async () => 
   const { needed } = await list(f.mom);
   assert.deepEqual(needed.map((x) => [x.item, x.details, x.by]), [['Diapers for Maya', 'Size 5', 'Rosa'], ['Diapers for Leo', 'Size 4', 'Rosa'], ['<i>Wipes</i>', '', 'Rosa']]);
   assert.deepEqual((await f.nanny.state()).shopping.map((x) => x.mine), [true, true, true]);
-  assert.ok(!(await f.nanny.tools()).includes('mark_ordered'));
+  // The nanny can buy, put back and change anything on it, whoever added it.
   await f.nanny.web('/shopping/ordered', { id: needed[0].id });
+  assert.equal((await list(f.mom)).needed.length, 2);
+  assert.equal((await f.nanny.state()).got[0].by, 'Rosa');
+  await f.nanny.web('/shopping/back', { id: needed[0].id });
   assert.equal((await list(f.mom)).needed.length, 3);
+  await f.mom.call('add_to_shopping_list', { items: [{ item: 'Eggs', list: 'groceries' }] });
+  const eggs = () => f.store.shopping().needed.find((x) => /eggs/i.test(x.item));
+  await f.nanny.call('change_shopping_item', { id: eggs().id, details: 'Two dozen' });
+  assert.equal(eggs().details, 'Two dozen');
+  addNote(f.store, f.store.data.people.find((p) => p.name === 'Rosa'), 'No eggs');
+  await sortNotes({ store: f.store, ask: async (x) => x.shape.parse(sorted({ shopping_changes: [{ id: eggs().id, item: null, details: null, list: null, urgent: null, remove: true }] })) });
+  assert.equal(eggs(), undefined);
+  await f.nanny.web('/tell/undo', { id: (await f.nanny.state()).talk.at(-1).id });
+  assert.equal(eggs().details, 'Two dozen');
+  await f.nanny.call('remove_from_shopping_list', { id: eggs().id });
   assert.ok((await f.mom.call('mark_ordered', { ids: [needed[0].id, 'nope'] })).bad);
   const both = new URLSearchParams([['id', needed[0].id], ['id', needed[1].id]]);
   await f.mom.web('/shopping/ordered', both);
@@ -207,7 +220,7 @@ test('each person gets their own reminder, once a day, on their own phone', asyn
   await f.end();
 });
 
-const sorted = (x) => ({ entries: [], corrects: [], shopping: [], measurements: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], milestones: [], pet_care: [], focus: [], ordered: [], reminder: null, asks: null, question: null, ...x });
+const sorted = (x) => ({ entries: [], corrects: [], shopping: [], shopping_changes: [], measurements: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], milestones: [], pet_care: [], focus: [], ordered: [], reminder: null, asks: null, question: null, ...x });
 const entry = (children, topic, text, x) => ({ children, topic, text, amount: null, oz: null, stool: null, where: null, times: null, when: `${today}T00:00`, parents_only: false, ...x });
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
@@ -270,7 +283,8 @@ test('someone talks, and the note is sorted, shown and can be undone', async () 
   assert.ok(!JSON.stringify(asked.at(-1)).includes('parents_only'));
   const rosa = f.store.data.people.find((p) => p.name === 'Rosa');
   assert.deepEqual(rosa.reminder, { time: '15:30', days: [1, 2, 3, 4, 5] });
-  assert.ok(!f.store.find('Maya').care.length && f.store.shopping().needed.some((x) => x.id === snacks));
+  // A nanny can say what was bought, but can't set how things are done.
+  assert.ok(!f.store.find('Maya').care.length && !f.store.shopping().needed.some((x) => x.id === snacks));
   await f.nanny.web('/tell/undo', { id: (await note()).id });
   assert.equal(rosa.reminder, undefined);
   addNote(f.store, f.store.data.people.find((p) => p.name === 'Mom'), 'I ordered the snacks. From now on, dinner at five.');
@@ -360,9 +374,9 @@ test('a pet has her own section, and helpers see only what they should', async (
   const f = await family(calendar, undefined, { ask });
   const talk = async (who, x) => { addNote(f.store, f.store.data.people.find((p) => p.name === who), 'words'); reply = sorted(x); await sortNotes({ store: f.store, ask }); };
   const biscuit = async (p) => (await p.state()).pets[0];
-  await f.mom.call('save_pet', { name: 'Biscuit', kind: 'dog', birth_date: '2021-06-06', facts: [{ label: 'Diet', text: 'Salmon' }, { label: 'Chip', text: '999', parents_only: true }], care: [{ item: 'Rabies vaccine', last: '2022-09-17', next_due: '2025-09-16' }] });
+  await f.mom.call('save_pet', { name: 'Biscuit', kind: 'dog', birth_date: '2021-06-06', facts: [{ label: 'Diet', text: 'Salmon' }, { label: 'Chip', text: 'SECRET-CHIP', parents_only: true }], care: [{ item: 'Rabies vaccine', last: '2022-09-17', next_due: '2025-09-16' }] });
   assert.ok(!(await f.nanny.tools()).includes('save_pet'));
-  assert.ok(!JSON.stringify([await f.nanny.state(), await f.nanny.call('look_up_pet', { name: 'Biscuit' })]).includes('999'));
+  assert.ok(!JSON.stringify([await f.nanny.state(), await f.nanny.call('look_up_pet', { name: 'Biscuit' })]).includes('SECRET-CHIP'));
   assert.equal((await biscuit(f.mom)).facts.length, 2);
 
   await talk('Rosa', { pet_care: [{ pet: 'Biscuit', item: 'rabies vaccine', done_on: today, next_due: null }, { pet: 'Leo', item: 'Bath', done_on: today, next_due: null }], entries: [entry(['Biscuit'], 'Food', 'Ate dinner.')], measurements: [{ child: 'Biscuit', weight_lb: 13.2, height_in: null }] });
@@ -611,7 +625,7 @@ test('silence is not mistaken for a list of names', () => {
 
 test("each child gets three things for the day, and a new focus rewrites them", async () => {
   const asked = [];
-  const ask = async (q) => { asked.push(q.about); return q.shape.parse(q.about.pet ? { game: { title: 'Towel hunt', text: 'Hide a toy.' } } : { school_concern: null, cards: q.about.kinds_allowed.map((kind) => ({ kind, title: 'Try this', text: 'Do it.', expert: null })), meals: Array.from({ length: q.about.how_many_meals }, (_, n) => ({ name: n ? 'Egg rice' : 'Soft dal', how_to_serve: 'Mash it.', ingredients: [n ? 'egg' : 'lentils'] })) }); };
+  const ask = async (q) => { asked.push(q.about); return q.shape.parse(q.about.pet ? { ...Object.fromEntries(['game', 'cuddle', 'care'].map((k) => [k, { title: 'Towel hunt', text: 'Hide a toy.' }])), know: 'Loves people.' } : { school_concern: null, day: ['07:00', null, '19:00'].map((time) => ({ time, what: 'Milk', how: '' })), remember: [1, 99], moment: { when: 'At bath time', title: 'Sing', text: 'Sing.', expert: null }, cards: q.about.kinds_allowed.map((kind) => ({ kind, title: 'Try this', text: 'Do it.', expert: null })), meals: Array.from({ length: q.about.how_many_meals }, (_, n) => ({ name: n ? 'Egg rice' : 'Soft dal', how_to_serve: 'Mash it.', ingredients: [n ? 'egg' : 'lentils'] })) }); };
   const f = await family(calendar, undefined, { ask });
   await f.mom.call('add_measurement', { child: 'Leo', date: today, weight_lb: 20 });
   const g = f.store.find('Leo').growth.at(-1);
@@ -626,6 +640,8 @@ test("each child gets three things for the day, and a new focus rewrites them", 
   const s = await f.nanny.state();
   for (const c of s.children) assert.equal(c.page.cards.length, c.months < 18 ? 2 : 3);
   assert.equal(s.pets[0].page.cards[0].title, 'Towel hunt');
+  assert.equal(s.pets[0].page.cards.length, 3);
+  assert.ok(s.children.every((c) => c.page.day.length === 3 && c.page.remember.length <= 1));
   // Everyone reads these pages, so nothing private may go into them.
   assert.ok(!/SECRET/.test(JSON.stringify(asked)));
   const before = asked.length;
