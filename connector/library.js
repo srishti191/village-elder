@@ -31,7 +31,7 @@ function load(folder) {
   return (shelf = { folder, passages, seen });
 }
 
-export function findPassages(folder, question, most = 8) {
+export function findPassages(folder, question, most = 8, first) {
   const { passages, seen } = load(folder);
   const asked = new Set(wordsIn(question));
   const score = (p) => [...asked].reduce((sum, w) => {
@@ -39,7 +39,9 @@ export function findPassages(folder, question, most = 8) {
     return sum + (n ? Math.log(1 + passages.length / seen.get(w)) * (n * 2.2) / (n + 0.6 + 0.6 * p.text.length / 1300) : 0);
   }, 0);
   const best = passages.map((p) => ({ p, s: score(p) })).filter((x) => x.s > 0).sort((a, b) => b.s - a.s);
+  // The book the family trusts most on this subject always gets a say.
+  const lead = first ? best.filter((x) => x.p.book === first).slice(0, 2) : [];
   // Take no more than half from one book, so that a second expert can be heard.
   const taken = {};
-  return best.filter((x) => x.s > best[0].s * 0.45).filter(({ p }) => (taken[p.book] = (taken[p.book] || 0) + 1) <= most / 2).slice(0, most).map(({ p: { book, heading, text } }) => ({ book, heading, text }));
+  return [...lead, ...best.filter((x) => x.s > best[0].s * 0.45 && !lead.includes(x))].filter(({ p }) => (taken[p.book] = (taken[p.book] || 0) + 1) <= most / 2).slice(0, most).map(({ p: { book, heading, text } }) => ({ book, heading, text }));
 }

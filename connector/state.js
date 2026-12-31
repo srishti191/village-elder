@@ -4,9 +4,10 @@ import { createHash } from 'node:crypto';
 import * as z from 'zod/v4';
 import { EXPERTS, tipsFor } from './experts.js';
 import { listFor, milestoneText } from './milestones.js';
-import { notesFor } from './organise.js';
+import { checkInDue, checkInEvery, notesFor } from './organise.js';
 import { ageInMonths, ageText, EMERGENCY } from './rules.js';
 import { clashes, suitsAge } from './storytimes.js';
+import { storiesToday } from './today.js';
 import { localTime, summaries } from './tools.js';
 
 const key = (s) => createHash('sha256').update(s).digest('base64url').slice(0, 16);
@@ -32,18 +33,21 @@ export function stateFor(store, person) {
   const line = (u) => ({ id: u.id, children: u.child_ids, topic: u.topic, text: t(u.text), amount: u.amount, oz: u.oz, stool: u.stool, where: u.where, times: u.times, when: u.when, by: u.by, private: u.parents_only, mine: parent || u.by_id === person.id });
   const need = (x) => ({ id: x.id, item: t(x.item), details: t(x.details), urgent: x.urgent, by: x.by, mine: x.by === person.name });
   const soon = (x) => ({ id: x.id, children: x.child_ids, what: t(x.what), start: x.start, arrive_by: x.arrive_by, where: x.where, private: x.parents_only });
+  const ideas = (c) => (c.ideas || []).map((x) => ({ title: t(x.title), text: t(x.text) }));
+  const page = (c) => c.today && { cards: c.today.cards.map((x) => ({ ...x, title: t(x.title), text: t(x.text) })), meals: c.today.meals.map((m) => ({ name: t(m.name), how: t(m.how_to_serve) })) };
   const coming = store.comingUp(person, today);
   const has = (list, id) => list?.includes(id);
   const said = (note) => {
     const made = note.made;
     return {
-      id: note.id, at: localTime(new Date(note.at)), status: note.status, slow: note.tries > 0, words: note.text, urgent: EMERGENCY.test(note.text), question: note.question, asking: note.status === 'done' && !!note.asks && !note.answer, answer: note.answer, based_on: note.based_on, sources: note.sources,
+      id: note.id, chat: !!(note.asks || note.advice || note.answer), at: localTime(new Date(note.at)), status: note.status, slow: note.tries > 0, words: note.text, urgent: EMERGENCY.test(note.text), question: note.question, asking: note.status === 'done' && !!note.asks && !note.answer, answer: note.answer, based_on: note.based_on, sources: note.sources,
       saved: made && [
         ...store.data.updates.filter((u) => has(made.updates, u.id)).map(line),
         ...(made.pets || []).map((x) => ({ children: [x.pet], topic: 'Pet care', text: t(x.item) })),
         ...[...store.data.children, ...(store.data.pets || [])].flatMap((c) => [
           ...(c.growth || []).filter((g) => has(made.growth, g.id)).map((g) => ({ children: [c.id], topic: 'Growth', text: [g.weight_lb && `${g.weight_lb} lb`, g.height_in && `${g.height_in} in`].filter(Boolean).join(', ') })),
           ...(c.care || []).filter((x) => has(made.care, x.id)).map((x) => ({ children: [c.id], topic: 'Instruction', text: t(x.text) })),
+          ...(made.focus || []).filter((x) => x.child === c.id && c.focus).map(() => ({ children: [c.id], topic: 'Focus', text: t(c.focus.text) })),
           ...(made.milestones || []).filter((m) => m.child === c.id).map((m) => ({ children: [c.id], topic: 'Milestone', text: t(milestoneText(m.id)), status: c.milestones?.[m.id]?.status || 'not marked' })),
         ]),
         ...coming.filter((x) => has(made.coming, x.id)).map((x) => ({ ...soon(x), topic: 'Coming up', text: t(x.what) })),
@@ -57,7 +61,7 @@ export function stateFor(store, person) {
   };
   return {
     me: { name: person.name, role: person.role, language: person.language || 'English', weekly: !!person.weekly },
-    today,
+    today, check_in: checkInDue(store, person) ? checkInEvery(person) : null,
     coming: coming.map(soon),
     shopping: store.shopping().needed.map(need),
     experts: EXPERTS.map((e) => ({ name: e.name, who: t(e.who), helps_with: t(e.helps_with), site: e.site })),
@@ -67,7 +71,7 @@ export function stateFor(store, person) {
       const plan = c.plan;
       const recent = (topics, n) => all.filter((u) => topics.includes(u.topic)).slice(0, n).map(line);
       return {
-        id: c.id, name: c.name, color: c.color, months, age: ageText(c.birth_date), allergies: c.allergies.map(t), busy: (c.busy || []).map((b) => ({ ...b, what: t(b.what) })),
+        id: c.id, name: c.name, color: c.color, page: page(c), ideas: ideas(c), stories_today: storiesToday(store, c).slice(0, 3).map(({ title, library, start, end }) => ({ title, library, start, end })), focus: t(c.focus?.text), months, age: ageText(c.birth_date), allergies: c.allergies.map(t), busy: (c.busy || []).map((b) => ({ ...b, what: t(b.what) })),
         updates: all.filter((u) => u.when.slice(0, 10) > daysAgo(7)).map(line),
         days: Array.from({ length: 7 }, (_, n) => daysAgo(6 - n)).map((date) => ({ date, ...tally(all.filter((u) => u.when.startsWith(date))) })),
         last_poop: recent(['Poop'], 1)[0], potty: recent(['Pee and potty'], 6), school: recent(['School'], 5), moods: recent(['Mood'], 5), skills: recent(['New skill'], 4), other: recent(['Sleep', 'Health', 'Routine'], 5),
@@ -79,11 +83,11 @@ export function stateFor(store, person) {
         tips: tipsFor(months).map(({ kind, title, text, expert, url }) => ({ kind, title: t(title), text: t(text), expert, url })),
         plan: plan && { focus: t(plan.focus), meals: plan.meals.filter((m) => m.day === today).map((m) => ({ meal: m.meal, name: t(m.name), how: t(m.how_to_serve) })), activities: plan.activities.map((a) => ({ name: t(a.name), how: t(a.how) })) },
         stories: [...new Map([...(plan?.story_times || []), ...(store.data.story_times?.events || []).filter((e) => suitsAge(e, months) && !clashes(c, e))].map((e) => [e.id, e])).values()]
-          .filter((e) => e.start >= today).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 8).map(({ title, library, start, url }) => ({ title, library, start, url })),
+          .filter((e) => e.start >= today).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 30).map(({ title, library, start, url }) => ({ title, library, start, url })),
       };
     }),
     pets: (store.data.pets || []).map((p) => ({
-      id: p.id, name: p.name, pet: true, color: p.color, kind: t(p.kind), breed: t(p.breed), age: p.birth_date && ageText(p.birth_date),
+      id: p.id, name: p.name, pet: true, color: p.color, page: page(p), ideas: ideas(p), kind: t(p.kind), breed: t(p.breed), age: p.birth_date && ageText(p.birth_date),
       facts: p.facts.filter((f) => parent || !f.parents_only).map((f) => ({ label: t(f.label), text: t(f.text), private: f.parents_only })),
       care: (p.care || []).toSorted((a, b) => (a.next_due || '9').localeCompare(b.next_due || '9')).map((x) => ({ item: t(x.item), last: x.last, next_due: x.next_due, note: t(x.note) })),
       growth: (p.growth || []).toSorted((a, b) => a.date.localeCompare(b.date)).map(({ date, weight_lb }) => ({ date, weight_lb })),
@@ -112,6 +116,7 @@ export async function translateNew({ store, ask }) {
         for (const x of s.coming) add(x.what);
         for (const x of s.experts) later(x.who, x.helps_with);
         for (const x of s.shopping) add(x.item, x.details);
+        for (const c of [...s.children, ...s.pets]) add(c.focus, ...c.ideas.flatMap((x) => [x.title, x.text]), ...(c.page?.cards || []).flatMap((x) => [x.title, x.text]), ...(c.page?.meals || []).flatMap((m) => [m.name, m.how]));
         for (const p of s.pets) add(p.kind, p.breed, ...p.facts.flatMap((f) => [f.label, f.text]), ...p.care.flatMap((x) => [x.item, x.note]), ...p.updates.map((u) => u.text));
         for (const c of s.children) {
           add(...c.allergies, ...c.busy.map((b) => b.what), ...[...c.updates, ...c.potty, ...c.school, ...c.moods, ...c.skills, ...c.other].map((u) => u.text), ...c.likes, ...c.health, ...c.care.map((x) => x.text));

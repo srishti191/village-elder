@@ -3,7 +3,8 @@
 // Add a tip only after reading the source. Families can keep their own copies of
 // the books in their private notes, where questions are looked up (library.js).
 export const EXPERTS = [
-  { name: 'Dr. Becky Kennedy, Good Inside', who: 'Clinical psychologist', helps_with: 'Behavior, limits, siblings, and repairing after a hard moment', site: 'goodinside.com' },
+  { name: 'Dr. Becky Kennedy, Good Inside', who: 'Clinical psychologist', helps_with: 'Behavior, limits, siblings, and repairing after a hard moment', site: 'goodinside.com', book: 'good-inside', leads: 'feelings, behavior and how to be with a child' },
+  // "leads" names the subject on which one expert is asked before the others.
   { name: 'Alyssa Blask Campbell and Lauren Stauble, Tiny Humans, Big Emotions', who: 'Early childhood teachers', helps_with: 'Big feelings, hitting and biting, transitions and daycare', site: 'seedandsew.org' },
   { name: 'Dr. Harvey Karp, The Happiest Toddler', who: 'Pediatrician', helps_with: 'Talking to an upset toddler, and preventing tantrums', site: 'happiestbaby.com' },
   { name: 'Jamie Glowacki, Oh Crap! Potty Training', who: 'Social worker and potty training specialist', helps_with: 'Potty training, accidents, and children who hold their poop', site: 'jamieglowacki.com' },

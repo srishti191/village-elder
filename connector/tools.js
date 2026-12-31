@@ -113,6 +113,19 @@ export function buildServer({ store, person, pageUrl, get }) {
       return say(`Saved.${odd.map(([now, was, what]) => ` The ${what} is ${now}, but the one before was ${was}. Ask whether it was measured and typed correctly.`).join('')}`);
     });
 
+  if (parent) tool('fix_measurement', 'Correct a height or weight', 'Change or remove a measurement that was wrong. look_up_child and look_up_pet give the ids.',
+    { child, id: z.string(), weight_lb: z.number().min(2).max(120).optional(), height_in: z.number().min(12).max(60).optional(), remove: z.boolean().optional() },
+    { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    async ({ child: name, id, weight_lb, height_in, remove }) => {
+      const c = store.anyone(name);
+      const g = c?.growth?.find((x) => x.id === id);
+      if (!g) return refuse('That measurement does not exist.');
+      if (!remove && !weight_lb && !height_in) return refuse('Give the right weight or height, or say to remove it.');
+      if (remove) c.growth = c.growth.filter((x) => x !== g); else Object.assign(g, weight_lb ? { weight_lb } : {}, height_in ? { height_in } : {});
+      store.save();
+      return say('Saved.');
+    });
+
   if (parent) tool('save_care_instruction', 'Save a lasting instruction', 'Save how the parents want something done from now on, such as adding fat to meals, or a food to offer for iron. Everyone can see it. To change one, give its id.',
     { child, topic: z.enum(TOPICS), text: long, replaces: z.string().optional().describe('The id of the instruction this changes'), remove: z.boolean().optional().describe('True removes the replaced instruction without adding a new one'), both_parents_agree: z.boolean().optional().describe('True only when this person has said that the other parent agrees') },
     { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },

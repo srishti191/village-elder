@@ -11,6 +11,7 @@ Parents and a nanny share one record of the children. Each person signs in separ
 | Cancel appointments | Any | Only their own |
 | Add to the shopping list and see it | Yes | Yes |
 | Mark things as ordered | Yes | No |
+| Correct a height or weight | Yes | No |
 | Remove an allergy | Yes | No |
 | Write care instructions and plans, and add children | Yes | No |
 | See updates marked "parents only" | Yes | No |
@@ -42,7 +43,13 @@ Start the program with `npm start`. To connect Claude Code, run:
 
 ## People talk, and the program sorts
 
-The app is a private web page that anyone with access can save to their phone's Home Screen. One large microphone button is on every screen, and the tabs are mainly for reading: today for everyone, one tab for each child, one for the pets, and Talk. It has no fields, and no screen should ever add one.
+The app is a private web page that anyone with access can save to their phone's Home Screen. One large microphone button is on every screen. It has no fields, and no screen should ever add one.
+
+The front pages are only for today. Each child and pet has a page with at most three things to know, and Chat has two parts. "Our day" asks how the day went and lists what everyone said today, whichever child it was about. "Advice" is a conversation in which people speak and the app writes back. Everything else is in the menu: the week, growth, meals, games, milestones, shopping and more. Keep it that way, because the front pages only work if they can be read at a glance.
+
+`today.js` writes the front pages early each morning from the last ten days, the experts' advice, the story times and whatever the parents say they want to focus on. When a parent changes the focus, that child's page is rewritten. Everyone reads these pages, so they are made only from what everyone may see.
+
+The daily question goes to each person once a day, or once a week for a parent who gets the weekly summary. It appears in the app and never as a notification. While someone is talking, the screen suggests a few things they could mention.
 
 People use the same button to say what happened, add or cancel an appointment, ask for something to be bought, ask a question, correct a mistake or move their reminder. Parents can also give lasting instructions and say what they have ordered. The words are saved first and sorted afterwards, so a failure never loses them. The app then shows what was saved, with one button to undo it. It asks at most one question, and only when a child's health or safety depends on the answer. Open screens update by themselves every few seconds.
 
@@ -50,15 +57,19 @@ People use the same button to say what happened, add or cancel an appointment, a
 
 ## Expert advice
 
-Anyone can ask a question with the same button, such as what to do next when potty training stalls. The answer appears in Talk, with the names of the experts it is based on. `experts.js` lists those experts and their public sites, and holds short tips for each age, written in our own words. Change the list to the people your family trusts.
+Anyone can ask a question with the same button, such as what to do next when potty training stalls. The answer appears in Chat, with the names of the experts it is based on. `experts.js` lists those experts and their public sites, and holds short tips for each age, written in our own words. Change the list to the people your family trusts. If one of them should lead on a subject, give them `leads`, and `book` if you have their book.
 
 `elder.js` writes the answers. It gives Claude the child's recent record, the tips and passages from your family's own books, and lets it search only the listed experts' sites. To use your own books and notes, set `FAMILY_NOTES` to the folder that holds them. A parent's question may use the notes about each child. A nanny's question uses only the books. The answers support a family's judgement and aren't medical care.
 
-Each child's tab also shows ideas for their age, and the milestones from the Centers for Disease Control and Prevention, which are in `milestones.js`. Tapping a milestone changes it between not yet, working on it and doing it.
+The menu also has ideas for each age, and the milestones from the Centers for Disease Control and Prevention, which are in `milestones.js`. Tapping a milestone changes it between not yet, working on it and doing it.
+
+## Email
+
+The app can read a few kinds of email for a parent: notes from daycare, and receipts that show what was bought. It is off until you set `MAIL_ACCOUNT`, and it needs the `gog` command signed in to that account. `mail.js` lists the only senders it asks for, and it opens each message in read-only mode. It checks once an hour, and saves dates, notes about the children and the food and children's things that were bought. It leaves out medicine and personal purchases. The sign-in itself may allow more than the program uses, so keep the computer safe.
 
 ## Pets
 
-A parent can add a pet by asking their own Claude. The pet gets its own tab with its details, weights, and the dates its vaccines, tests and exams were last done and are next due. After that, anyone can say that something was done. Facts can be marked for parents only. A parent can also ask Claude to change the color of a child's or pet's tab.
+A parent can add a pet by asking their own Claude. The pet gets its own page with its details, weights, and the dates its vaccines, tests and exams were last done and are next due. After that, anyone can say that something was done. Facts can be marked for parents only. A parent can also ask Claude to change the color of a child's or pet's page.
 
 ## What it needs
 

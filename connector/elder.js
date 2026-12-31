@@ -22,12 +22,18 @@ How to answer
 
 Experts
 - The heart of your answer is what this family's experts say. Decide which one or two know this subject best, use their actual advice, and name them naturally in the answer, such as "Jamie Glowacki would prompt him before the car ride instead of asking."
+- If an expert has "leads", start with that expert on those subjects, and bring in others to add to it.
 - Say that an expert advises something only if it is in the passages, notes or tips you were given, or on their page that you read just now. Explain it in your own words. If the experts didn't cover it, say that this part is your own suggestion.
 - In based_on, list each expert you used and the one idea you took from them, in a few words. Leave it empty if you used none, such as when answering what a child ate.
 - If two of them disagree on something that matters here, say so in a sentence and say which fits this family's approach.
 - Anything about health, safety or safe sleep follows pediatric and public health guidance, even if an expert differs.
 - If what you were given doesn't cover the question, look on the experts' own sites with one or two quick searches, and read a page before relying on it. Never put a name, birth date, place or other personal detail in a search. List the pages you relied on in sources.
 - Say so when the evidence is weak or experts disagree. For food, say how to serve it safely at this age.
+
+A back-and-forth
+- This is a conversation. If they tell you how something went, or answer something you asked, take it from there instead of starting over. If they only say thanks, answer in one short sentence.
+- If this_answers_our_check_in is true, they were asked how the children are doing and how they are feeling themselves. Give your take in 40 to 90 words. Start with how the parent is feeling if they said, as a kind friend would. Then name the one thing you notice about the children, and the one thing worth doing tomorrow. Ask at most one question.
+- What an adult says about their own feelings is private. If they sound unsafe or say they may hurt themselves or a child, say first to call or text 988 in the US, or 911 if anyone is in danger now.
 
 Limits
 - If it may be an emergency, say to call 911 first. If something needs a doctor, say so plainly and first.
@@ -85,7 +91,7 @@ async function answer({ store, ask, note }) {
       rules: RULES, tools: ['WebSearch', ...SITES.map((s) => `WebFetch(domain:${s})`)],
       shape: z.object({ based_on: z.array(z.object({ expert: z.string().max(80), idea: z.string().max(160) })).max(4), answer: z.string().trim().min(1).max(3000), sources: z.array(z.object({ title: z.string().max(160), url: z.string().regex(/^https:\/\/\S+$/).max(400) })).max(3) }),
       about: {
-        question: note.asks, their_words: note.text, conversation_so_far: talk(store, person, note), who: `${person.name}, ${person.role}`, answer_in: person.language || 'English',
+        question: note.asks, this_answers_our_check_in: !!note.check_in, their_words: note.text, conversation_so_far: talk(store, person, note), who: `${person.name}, ${person.role}`, answer_in: person.language || 'English',
         now: `${localTime()}, ${new Date().toLocaleDateString('en-US', { weekday: 'long' })}`,
         children: store.data.children.map((c) => ({
           name: c.name, age: ageText(c.birth_date), allergies: c.allergies, instructions: (c.care || []).map((x) => x.text), busy_times: c.busy,
@@ -100,9 +106,11 @@ async function answer({ store, ask, note }) {
         pets: (store.data.pets || []).map((p) => ({ name: p.name, kind: p.kind, breed: p.breed, born: p.birth_date, weights: (p.growth || []).toSorted((a, b) => a.date.localeCompare(b.date)).slice(-4).map(({ date, weight_lb }) => ({ date, weight_lb })), facts: p.facts.filter((f) => person.role === 'parent' || !f.parents_only), care: p.care, updates: store.updatesFor(person, p.id).filter((u) => u.when >= since).map(({ when, topic, text, by }) => ({ when, topic, text, by })) })),
         coming_up: store.comingUp(person, today).map(({ child_ids, what, start, arrive_by, where }) => ({ children: who(child_ids), what, start, arrive_by, where })),
         story_times: store.data.story_times?.events.map(({ title, library, start, ages }) => ({ title, library, start, ages })),
+        pages_for_today: [...store.data.children, ...(store.data.pets || [])].filter((c) => c.today).map((c) => ({ name: c.name, family_focus: c.focus?.text, cards: c.today.cards, meals: c.today.meals })),
+        ...(person.role === 'parent' ? { bought_lately: (store.data.bought || []).slice(-10) } : {}),
         shopping_list: store.shopping().needed.map((x) => x.item),
-        experts: EXPERTS.map(({ name, who, helps_with, site }) => ({ name, who, helps_with, site })),
-        book_passages: NOTES ? findPassages(join(NOTES, 'library'), `${note.asks} ${note.text}`) : [],
+        experts: EXPERTS.map(({ name, who, helps_with, site, leads }) => ({ name, who, helps_with, site, leads })),
+        book_passages: NOTES ? findPassages(join(NOTES, 'library'), `${note.asks} ${note.text}`, 8, /\b(eat|food|meal|lunch|dinner|sleep|nap|poop|potty|pee|toilet|dog)/i.test(note.asks) ? undefined : EXPERTS.find((e) => e.leads)?.book) : [],
         where_to_look: GUIDANCE,
         family_notes: familyNotes(person, [...store.data.children, ...(store.data.pets || [])], `${note.asks} ${note.text}`),
       },

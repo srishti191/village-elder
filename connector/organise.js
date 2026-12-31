@@ -35,6 +35,9 @@ Weekly topics
 Lasting instructions
 - Only when a parent clearly says how something should be done from now on, such as "from now on, no milk before bed". Something that only happened today is an entry instead.
 
+Focus
+- Only when a parent says what to focus on with a child for now, such as "this week let's work on sharing with Leo". Write only the thing itself in two to six words, such as "Sharing and taking turns". Something to do from now on is a lasting instruction instead.
+
 Coming up
 - Something with a date still to come, such as a doctor visit, a school event or a class. It goes here and not in the entries. Give the day and time that were said, working out words such as "next Friday" from the time now. If each child has their own appointment, make one for each.
 - Leave it out if no day was said. If a day but no time was said, use 09:00 and add "(time not given)" to what.
@@ -56,7 +59,7 @@ Reminder
 Asks
 - If the speaker asks for information or ideas, such as "what did Leo eat today?" or "what should we have for dinner?", write their question here in full. Also use it when they describe a problem and plainly want help, such as "he won't sit on the toilet, what now?", and when they follow up on the conversation so far. Otherwise null. A note can both tell and ask.
 
-Leave out small talk, private matters about adults, addresses, passwords and ID numbers.
+Leave out small talk, private matters about adults, how the speaker is feeling, addresses, passwords and ID numbers.
 
 Question
 - Almost always null. Ask one short, friendly question only if something that matters for a child's health or safety is unclear, or if you can't tell which child something is about. In that case leave the uncertain thing out of the entries. Never ask for missing details such as amounts or times.
@@ -78,6 +81,7 @@ function shapeFor(store) {
     cancels: z.array(z.string()).max(20),
     pet_care: z.array(z.object({ pet: z.string(), item: text(120), done_on: z.string().regex(/^\d{4}-\d\d-\d\d$/), next_due: z.string().regex(/^\d{4}-\d\d-\d\d$/).nullable() })).max(10),
     milestones: z.array(z.object({ child: z.enum(names), id: z.string(), status: z.enum(STATUSES) })).max(20),
+    focus: z.array(z.object({ child: z.enum(names), text: text(300) })).max(6),
     ordered: z.array(z.string()).max(50),
     reminder: z.object({ time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), days: z.array(z.number().int().min(0).max(6)).max(7).nullable() }).nullable(),
     asks: z.string().max(600).nullable(),
@@ -86,18 +90,29 @@ function shapeFor(store) {
 }
 
 // Keep the words first and sort them afterwards, so a failure never loses them.
-export function addNote(store, person, words) {
-  const note = { id: newId(), by_id: person.id, at: new Date().toISOString(), text: words.trim().slice(0, 20_000), status: 'waiting', tries: 0 };
+// "In advice" means they were in the chat, so whatever they say gets a reply.
+export function addNote(store, person, words, place) {
+  const check_in = place === 'day' && checkInDue(store, person);
+  const note = { id: newId(), by_id: person.id, at: new Date().toISOString(), text: words.trim().slice(0, 20_000), status: 'waiting', tries: 0, ...(check_in ? { check_in } : {}), ...(place === 'advice' ? { advice: true } : {}) };
   (store.data.notes ||= []).push(note);
   store.save();
   return note;
 }
 export const notesFor = (store, person) => (store.data.notes || []).filter((n) => n.by_id === person.id).sort((a, b) => b.at.localeCompare(a.at));
 
+// Each day the app asks how things went. A parent with a weekly summary is asked
+// once a week instead, from the day the summary comes. Nothing is sent to anyone's phone.
+export const checkInEvery = (person) => (person.role === 'parent' && person.weekly ? 'week' : 'day');
+export function checkInDue(store, person, now = new Date()) {
+  const from = new Date(now);
+  if (checkInEvery(person) === 'week') from.setDate(from.getDate() - ((from.getDay() - person.weekly.day + 7) % 7));
+  return !(store.data.notes || []).some((n) => n.by_id === person.id && n.check_in && n.status !== 'undone' && localTime(new Date(n.at)).slice(0, 10) >= localTime(from).slice(0, 10));
+}
+
 function apply(store, person, note, sorted) {
   const now = localTime();
   const oldest = localTime(new Date(Date.now() - 8 * 864e5));
-  const made = { updates: [], shopping: [], growth: [], topics: [], corrected: [], care: [], ordered: [], coming: [], cancelled: [], milestones: [], pets: [] };
+  const made = { updates: [], shopping: [], growth: [], topics: [], corrected: [], care: [], ordered: [], coming: [], cancelled: [], milestones: [], pets: [], focus: [] };
   for (const id of sorted.corrects) {
     const old = store.data.updates.find((u) => u.id === id && u.by_id === person.id);
     if (old && store.removeUpdate(person, id)) made.corrected.push(old);
@@ -138,6 +153,11 @@ function apply(store, person, note, sorted) {
       (store.find(x.child).care ||= []).push(c);
       made.care.push(c.id);
     }
+    for (const x of sorted.focus) {
+      const c = store.find(x.child);
+      made.focus.push({ child: c.id, before: c.focus || null });
+      c.focus = { text: x.text, by: person.name, at: new Date().toISOString() };
+    }
     const waiting = store.shopping().needed.map((x) => x.id);
     made.ordered = [...new Set(sorted.ordered)].filter((id) => waiting.includes(id));
     if (made.ordered.length) store.markOrdered(person, made.ordered);
@@ -149,7 +169,7 @@ function apply(store, person, note, sorted) {
     p.reminder = { time: sorted.reminder.time, days: sorted.reminder.days?.length ? [...new Set(sorted.reminder.days)] : before.days.length ? before.days : [0, 1, 2, 3, 4, 5, 6] };
     delete p.reminded_on;
   }
-  Object.assign(note, { status: 'done', made, question: sorted.question || undefined, asks: sorted.asks || undefined });
+  Object.assign(note, { status: 'done', made, question: sorted.question || undefined, asks: sorted.asks || (note.advice || (note.check_in && person.role === 'parent') ? note.text : undefined) });
   delete note.next_try;
   store.save();
 }
@@ -158,7 +178,7 @@ export function undoNote(store, person, id) {
   const note = notesFor(store, person).find((n) => n.id === id && n.status === 'done');
   if (!note) return false;
   const d = store.data;
-  const { updates, shopping, growth, topics, corrected, care = [], ordered = [], coming = [], cancelled = [], milestones = [], pets = [], reminder } = note.made;
+  const { updates, shopping, growth, topics, corrected, care = [], ordered = [], coming = [], cancelled = [], milestones = [], pets = [], focus = [], reminder } = note.made;
   d.updates = [...d.updates.filter((u) => !(updates.includes(u.id) && u.by_id === person.id)), ...corrected];
   d.shopping = (d.shopping || []).filter((x) => x.ordered_at || !shopping.includes(x.id));
   for (const c of [...d.children, ...(d.pets || [])]) c.growth = (c.growth || []).filter((g) => !growth.includes(g.id));
@@ -172,6 +192,7 @@ export function undoNote(store, person, id) {
     if (!c) continue;
     if (m.before) (c.milestones ||= {})[m.id] = m.before; else if (c.milestones) delete c.milestones[m.id];
   }
+  for (const x of focus.toReversed()) { const c = store.child(x.child); if (c && x.before) c.focus = x.before; else if (c) delete c.focus; }
   d.coming_up = [...(d.coming_up || []).filter((x) => !coming.includes(x.id)), ...cancelled];
   for (const x of d.shopping) if (ordered.includes(x.id)) { delete x.ordered_at; delete x.ordered_by; }
   if (reminder !== undefined) {

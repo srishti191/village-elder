@@ -95,7 +95,7 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
       try { words = await hear(audio, [...store.data.children, ...(store.data.pets || []), ...store.data.people].map((x) => x.name), person.language); } catch (e) { console.error('A recording could not be read:', e.message.slice(0, 200)); return send('Could not listen to that', 500); }
       if (!/\p{L}/u.test(words)) return send('No words', 422);
       store.load();
-      const note = addNote(store, person, words);
+      const note = addNote(store, person, words, url.searchParams.get('in'));
       sort();
       return send(note.id, 200, { 'content-type': 'text/plain' });
     }

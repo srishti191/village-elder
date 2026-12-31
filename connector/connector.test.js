@@ -19,6 +19,8 @@ import { checkMeals, EMERGENCY } from './rules.js';
 import { openStore } from './store.js';
 import { clashes, suitsAge } from './storytimes.js';
 import { localTime } from './tools.js';
+import { readMail } from './mail.js';
+import { writeToday } from './today.js';
 import { sendWeekly } from './weekly.js';
 
 const base = 'http://test.local';
@@ -202,7 +204,7 @@ test('each person gets their own reminder, once a day, on their own phone', asyn
   await f.end();
 });
 
-const sorted = (x) => ({ entries: [], corrects: [], shopping: [], measurements: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], milestones: [], pet_care: [], ordered: [], reminder: null, asks: null, question: null, ...x });
+const sorted = (x) => ({ entries: [], corrects: [], shopping: [], measurements: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], milestones: [], pet_care: [], focus: [], ordered: [], reminder: null, asks: null, question: null, ...x });
 const entry = (children, topic, text, x) => ({ children, topic, text, amount: null, oz: null, stool: null, where: null, times: null, when: `${today}T00:00`, parents_only: false, ...x });
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
@@ -602,4 +604,75 @@ test('silence is not mistaken for a list of names', () => {
   const names = ['Maya', 'Leo', 'Rosa'];
   for (const t of ['Maya Leo Rosa.', ' . ', '']) assert.ok(onlyNames(t, names), t);
   for (const t of ['Maya ate.', 'Leonardo', 'Sí']) assert.ok(!onlyNames(t, names), t);
+});
+
+test("each child gets three things for the day, and a new focus rewrites them", async () => {
+  const asked = [];
+  const ask = async (q) => { asked.push(q.about); return q.shape.parse(q.about.pet ? { game: { title: 'Towel hunt', text: 'Hide a toy.' } } : { cards: q.about.kinds_allowed.map((kind) => ({ kind, title: 'Try this', text: 'Do it.', expert: null })), meals: Array.from({ length: q.about.how_many_meals }, (_, n) => ({ name: n ? 'Egg rice' : 'Soft dal', how_to_serve: 'Mash it.', ingredients: [n ? 'egg' : 'lentils'] })) }); };
+  const f = await family(calendar, undefined, { ask });
+  await f.mom.call('add_measurement', { child: 'Leo', date: today, weight_lb: 20 });
+  const g = f.store.find('Leo').growth.at(-1);
+  assert.ok((await f.mom.call('fix_measurement', { child: 'Leo', id: 'nope', weight_lb: 21 })).bad);
+  await f.mom.call('fix_measurement', { child: 'Leo', id: g.id, weight_lb: 21 });
+  assert.equal(f.store.find('Leo').growth.at(-1).weight_lb, 21);
+  assert.ok(!(await f.nanny.tools()).includes('fix_measurement'));
+  await f.mom.call('save_pet', { name: 'Biscuit', kind: 'dog', facts: [{ label: 'Chip', text: 'SECRET-CHIP', parents_only: true }] });
+  await f.mom.call('add_update', { children: ['Leo'], topic: 'Health', text: 'SECRET-HEALTH', parents_only: true });
+  const now = new Date(); now.setHours(9);
+  await writeToday({ store: f.store, ask, now });
+  const s = await f.nanny.state();
+  for (const c of s.children) assert.equal(c.page.cards.length, c.months < 18 ? 2 : 3);
+  assert.equal(s.pets[0].page.cards[0].title, 'Towel hunt');
+  // Everyone reads these pages, so nothing private may go into them.
+  assert.ok(!/SECRET/.test(JSON.stringify(asked)));
+  const before = asked.length;
+  await writeToday({ store: f.store, ask, now });
+  assert.equal(asked.length, before);
+  f.store.find('Leo').focus = { text: 'Sharing', by: 'Mom', at: 'x' };
+  await writeToday({ store: f.store, ask, now });
+  assert.equal(asked.length, before + 1);
+  assert.equal(asked.at(-1).family_focus, 'Sharing');
+  await f.end();
+});
+
+test('the daily question is asked once, and the chat always answers', async () => {
+  const f = await family();
+  const person = (n) => f.store.data.people.find((p) => p.name === n);
+  const ask = async (q) => q.shape.parse(sorted({ focus: [{ child: 'Leo', text: 'Sharing.' }] }));
+  assert.equal((await f.mom.state()).check_in, 'day');
+  addNote(f.store, person('Mom'), 'A good day, and I am tired.', 'day');
+  await sortNotes({ store: f.store, ask });
+  let s = await f.mom.state();
+  assert.equal(s.check_in, null);
+  assert.ok(s.talk.at(-1).asking && s.talk.at(-1).chat);
+  assert.equal(s.children.find((c) => c.name === 'Leo').focus, 'Sharing.');
+  await f.mom.web('/tell/undo', { id: s.talk.at(-1).id });
+  assert.equal((await f.mom.state()).children.find((c) => c.name === 'Leo').focus, undefined);
+  // A nanny's summary is only saved, but in the chat they are answered.
+  addNote(f.store, person('Rosa'), 'We went to the park.', 'day');
+  addNote(f.store, person('Rosa'), 'That did not work.', 'advice');
+  await sortNotes({ store: f.store, ask });
+  s = await f.nanny.state();
+  assert.deepEqual(s.talk.map((n) => n.chat).sort(), [false, true]);
+  assert.ok(!s.children.some((c) => c.focus));
+  await f.end();
+});
+
+test('only the listed senders are read, and each email once', async () => {
+  const f = await family();
+  const seen = [], queries = [];
+  const read = async (...a) => {
+    if (a[2] === 'search') { queries.push(a[3]); return { messages: a[3].includes('tadpoles') ? [{ id: 'm1' }, { id: 'm2' }] : [] }; }
+    return { headers: { from: a[2] === 'm1' ? 'School <updates@tadpoles.com>' : '"updates@tadpoles.com" <bad@example.com>', subject: 'Note', date: 'x' }, body: '<p>Leo shared.</p>' };
+  };
+  const ask = async (q) => { seen.push(...q.about.emails.map((e) => e.id)); return q.shape.parse({ school: [{ child: 'Leo', text: 'Shared a toy.', when: `${today}T00:00` }], coming_up: [], to_buy: [], bought: [], now_ordered: [] }); };
+  const now = Date.now();
+  await readMail({ store: f.store, ask, read, account: '', now: new Date(now) });
+  assert.equal(queries.length, 0);
+  await readMail({ store: f.store, ask, read, account: 'a@example.com', now: new Date(now) });
+  await readMail({ store: f.store, ask, read, account: 'a@example.com', now: new Date(now + 2 * 36e5) });
+  assert.deepEqual(seen, ['m1']);
+  assert.ok(queries.every((q) => /^from:\S+@(tadpoles|costco|amazon)\.com /.test(q)));
+  assert.equal((await f.nanny.state()).children.find((c) => c.name === 'Leo').school[0].text, 'Shared a toy.');
+  await f.end();
 });

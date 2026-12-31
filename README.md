@@ -11,7 +11,8 @@ Someone says, "She ate most of her pasta, he had a fever after lunch, and we're 
 - **Answers questions with expert advice,** naming the parenting experts each answer is based on. You choose the experts, and you can add your own books.
 - **Plans** meals, activities and library story times, and checks meals for recorded allergies and common choking hazards.
 - **Looks after pets too,** with their vaccines, exams and weights.
-- **Checks in** at a good time for each person, and lets them just talk.
+- **Shows three things for today** for each child, and keeps everything else in a menu.
+- **Asks how the day went,** and lets people just talk.
 
 It supports a family's judgement. It isn't medical care, and its safety checks can miss things.
 
