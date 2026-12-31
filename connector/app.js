@@ -8,7 +8,7 @@ import { STATUSES } from './milestones.js';
 import { appPage, joinPage, renderAbout, renderWeek, signedOutPage, weeklyPage } from './page.js';
 import { defaultReminder, notify, validSubscription } from './push.js';
 import { stateFor, translateNew } from './state.js';
-import { buildServer } from './tools.js';
+import { buildServer, localTime } from './tools.js';
 
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const ICON = readFileSync(new URL('./icon.png', import.meta.url));
@@ -119,6 +119,15 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
       if (url.pathname === '/shopping/ordered') store.markOrdered(person, form.getAll('id').map(String));
       if (url.pathname === '/shopping/back') store.needAgain(person, String(form.get('id')));
       if (url.pathname === '/shopping/remove') store.removeShopping(person, form.get('id'));
+      return send(null, 204);
+    }
+    // Small taps: a daily reminder, a pet's job, library books and a game worth keeping.
+    if (['/daily', '/pet-care', '/returned', '/love'].includes(url.pathname) && req.method === 'POST') {
+      const form = await req.formData(), id = String(form.get('id')), date = localTime().slice(0, 10);
+      if (url.pathname === '/daily') store.markDaily(person, id, date, form.get('done') === '1');
+      if (url.pathname === '/returned') store.markReturned(person, form.getAll('id').map(String));
+      if (url.pathname === '/love') store.love(id, String(form.get('title')));
+      if (url.pathname === '/pet-care') for (const p of store.data.pets || []) { const x = p.care.find((y) => y.id === id); if (x) store.petCare(person, p, { item: x.item, done_on: date }); }
       return send(null, 204);
     }
     if (url.pathname.startsWith('/about/') && req.method === 'GET') {

@@ -4,16 +4,20 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(
 const WORDS = {
   en: { today: 'Today', talk: 'Talk', hello: 'Hello', tap: 'Tap and talk', stop: 'Done', listening: 'Listening', discard: 'Throw away', sending: 'Listening to what you said…', sorting: 'Sorting it out…', slow: 'Your words are safe. Sorting is taking longer than usual.', failed: 'Your words are safe, but I could not sort them.', again: 'Try again', saved: 'Saved', nothing: 'There was nothing new to save.', undo: 'Undo', undone: 'Undone. Nothing from that is saved.', corrected: 'Corrected', thinking: 'Asking the experts…', close: 'Close', nowords: 'I could not hear any words. Please try again.', offline: 'There is no connection. Your recording is still here.', notsent: 'That did not send. Your recording is still here.', nomic: 'The microphone is blocked. Allow it for this site in your browser settings.', none: 'Nothing recorded yet today.', coming: 'Coming up', arrive: 'arrive by', order: 'To order', ordered: 'Ordered', remove: 'Remove', by: 'from', only: 'parents only', yourweek: 'Your weekly summary', urgent: 'This may be an emergency. If it is happening now, call 911.', out: 'You are signed out. Open your private link again.', old: 'Not connected. This may be out of date.',
     allergies: 'Allergies', noallergies: 'No allergies', inout: 'In and out', in: 'In', outw: 'Out', meals: ['meal', 'meals'], oz: 'oz to drink', poops: ['poop', 'poops'], pees: ['pee', 'pees'], lastpoop: 'Last poop', potty: 'Potty training', toilet: 'in the toilet', accidents: ['accident', 'accidents'], school: 'From school', moods: 'Feelings', miles: 'Milestones', milesby: 'Most children do these by', years: 'years', months: 'months', month: 'month', tapmile: 'Tap one to mark it: once for working on it, twice for doing it.', marked: 'marked as doing it', earlier: 'Earlier list', play: 'Play together', playbig: 'Things to do together', stories: 'Story times', mind: 'Good to know now', growth: 'Growth', care: 'Care and vaccines', due: 'Due', wasdue: 'Was due', lastdone: 'last done', norecord: 'no date recorded', about: 'Details', latest: 'Latest', lookafter: 'Look after', sayPet: (n) => `${n} had a bath today`, how: 'How we do things', food: 'Food for today', likes: 'Likes and dislikes', health: 'Health points', busy: 'Naps and busy times', recent: 'Sleep, health and routine', week: 'Everything this week', focus: 'Focus this week', full: 'See everything', trysay: 'Try saying', lb: 'Weight in pounds', inch: 'Length in inches', experts: 'Your experts', ask: 'Ask anything, or say what happened.', based: 'What this is based on', nostory: 'No story times fit in the next week.', yest: 'yesterday', doing: 'doing it', working: 'working on it', notyet: 'not yet',
-    sayFood: (n) => `${n} ate half his lunch and drank 5 ounces`, sayPotty: (n) => `${n} peed in the toilet, and had one accident`, saySchool: (n) => `The teacher said ${n} shared his toys today`, sayMood: (n) => `${n} had a meltdown at pickup, and a hug helped`, sayMile: (n) => `${n} waved bye-bye today`, chat: 'Chat', ourday: 'Our day', advice: 'Advice', kinds: { feeling: 'Feelings right now', skill: 'Skill this week', play: 'Play', game: 'Five-minute game', cuddle: 'Cuddle time', care: 'A little care', story: 'Story time today' }, soonup: 'The three things for today will be here in a minute.', nextstory: 'Next story time', otherstory: 'Also today', plan: 'The day', soFar: 'So far today', eat: 'What to make', remember: 'Remember', practicing: 'Practicing now', know: 'Good to know', gotit: 'Got it', gotlist: 'Got in the last day', putback: 'Put back', nextcare: 'Next due', more: 'More about', wefocus: 'Our focus', checkin: { day: 'How were the kids today, and how are you feeling?', week: 'How were the kids this week, and how are you feeling?', nanny: 'How did today go? Tell me everything at once.' }, checkhint: 'Tap the microphone and just talk.', sofar: 'Today so far', hints: { title: 'You could mention', story: 'Did you go to story time? How was it?', card: (t) => `Did you try “${t}”?`, food: 'What did they eat and drink?', potty: 'Any pees or poops? Any accidents?', poop: 'Any poops?', mood: 'Any big feelings? What helped?', walk: 'How were the walks?', buy: 'Is anything running out?' }, askany: 'Ask anything. You can go back and forth.', vaccines: 'Vaccines and care', menu: 'Menu', back: 'Back', weekplan: 'This week', sizes: 'Height and weight', weight: 'Weight', games: 'Game ideas', meals2: 'Meal ideas', record: 'Food, drinks and diapers', house: 'Household', free: 'Nothing planned', noorder: 'The list is empty.', shop: 'Shopping', shophint: 'Tap the microphone and say what you need.', lists: { groceries: 'Groceries', baby: 'Baby things', cook: 'For the cook', home: 'Everything else' }, hintShop: ['What groceries are running low?', 'Diapers, wipes or formula?', 'What does the cook need?'], nocoming: 'Nothing coming up.', nomeals: 'New ideas come every morning.', asks: ['He won’t sit on the toilet. What should I do next?', 'What can I play with him for ten minutes?', 'He grabbed his brother’s toy and is screaming. Help.'] },
+    sayFood: (n) => `${n} ate half his lunch and drank 5 ounces`, sayPotty: (n) => `${n} peed in the toilet, and had one accident`, saySchool: (n) => `The teacher said ${n} shared his toys today`, sayMood: (n) => `${n} had a meltdown at pickup, and a hug helped`, sayMile: (n) => `${n} waved bye-bye today`, chat: 'Chat', daily: 'Every day', doneby: 'done by', loans: 'Library books to take back', loansby: (n, d) => `${n} by ${d}`, allback: 'All returned', back1: 'Returned', library: 'Library books', plans: 'Plans', whole: 'See the whole plan', step: 'Now', from: 'From', skills: 'Skills that matter now', talkto: 'Talking together', talkabout: 'Talk about', askthem: 'Good questions', duenow: 'Due now', donenow: 'Done', surecare: 'Mark this as done today?', love: 'Keep this one', loved: 'Kept', saidto: 'You could tell me', chathint: 'Tap the microphone. Tell me anything, or ask for advice.', chatwho: 'Everyone sees what is saved about the children. Only you see your own words, questions and advice.', chatasks: (n) => ['How are the kids today?', 'How are you feeling?', 'What did they eat today?', 'Were there any tantrums?', `Is ${n} clingy, or going backwards with anything?`],
+    calm: { open: 'Breathe', title: 'One minute to calm down', safe: 'Put the baby somewhere safe, like the crib. They can cry for a minute.', in: 'Breathe in slowly, as if you are smelling hot cocoa.', out: 'Breathe out even more slowly. Keep the marshmallows on.', say: ['Hand on your heart. Say:', 'I’m a good parent having a hard time. I can do this.', 'I’m good at this, and this is a hard moment. I can do this.'], next: 'When you go back', steps: ['Go first to whoever is hurt or in danger.', 'Tell the other one: “I see you. I’m coming.”', 'Get down low, and say very little.'], again: 'One more minute', help: 'Still not calm? Leave them somewhere safe, step away and call someone you trust. If you might hurt yourself or a child, call or text 988.', from: 'Based on Dr. Becky Kennedy, Good Inside, and Tiny Humans, Big Emotions' },
+    kinds: { siblings: 'Brothers and sisters', feeling: 'Feelings right now', skill: 'Skill this week', play: 'Play', game: 'Five-minute game', cuddle: 'Cuddle time', care: 'A little care', story: 'Story time today' }, soonup: 'Today’s page will be here in a minute.', nextstory: 'Next story time', otherstory: 'Also today', soFar: 'So far today', know: 'Good to know', gotit: 'Got it', gotlist: 'Got in the last day', putback: 'Put back', nextcare: 'Next due', more: 'More about', wefocus: 'Our focus', checkin: { day: 'How were the kids today, and how are you feeling?', week: 'How were the kids this week, and how are you feeling?', nanny: 'How did today go? Tell me everything at once.' }, hints: { title: 'You could mention', story: 'Did you go to story time? How was it?', card: (t) => `Did you try “${t}”?`, food: 'What did they eat and drink?', potty: 'Any pees or poops? Any accidents?', poop: 'Any poops?', mood: 'Any big feelings? What helped?', walk: 'How were the walks?', buy: 'Is anything running out?' }, vaccines: 'Vaccines and care', menu: 'Menu', back: 'Back', weekplan: 'This week', sizes: 'Height and weight', weight: 'Weight', games: 'Game ideas', meals2: 'Meal ideas', record: 'Food, drinks and diapers', house: 'Household', free: 'Nothing planned', noorder: 'The list is empty.', shop: 'Shopping', shophint: 'Tap the microphone and say what you need.', lists: { groceries: 'Groceries', baby: 'Baby things', cook: 'For the cook', home: 'Everything else' }, hintShop: ['What groceries are running low?', 'Diapers, wipes or formula?', 'What does the cook need?'], nocoming: 'Nothing coming up.', nomeals: 'New ideas come every morning.' },
   es: { today: 'Hoy', talk: 'Hablar', hello: 'Hola', tap: 'Toca y habla', stop: 'Listo', listening: 'Escuchando', discard: 'Descartar', sending: 'Escuchando lo que dijiste…', sorting: 'Organizando…', slow: 'Tus palabras están guardadas. Está tardando más de lo normal.', failed: 'Tus palabras están guardadas, pero no pude organizarlas.', again: 'Intentar otra vez', saved: 'Guardado', nothing: 'No había nada nuevo que guardar.', undo: 'Deshacer', undone: 'Deshecho. No se guardó nada de eso.', corrected: 'Corregido', thinking: 'Consultando a los expertos…', close: 'Cerrar', nowords: 'No escuché ninguna palabra. Inténtalo otra vez.', offline: 'No hay conexión. Tu grabación sigue aquí.', notsent: 'No se pudo enviar. Tu grabación sigue aquí.', nomic: 'El micrófono está bloqueado. Permítelo para este sitio en los ajustes del navegador.', none: 'Todavía no hay nada registrado hoy.', coming: 'Próximamente', arrive: 'llegar a las', order: 'Por comprar', ordered: 'Pedido', remove: 'Quitar', by: 'de', only: 'solo padres', yourweek: 'Tu resumen semanal', urgent: 'Puede ser una emergencia. Si está pasando ahora, llama al 911.', out: 'Tu sesión se cerró. Abre tu enlace privado otra vez.', old: 'Sin conexión. Esto puede no estar al día.',
     allergies: 'Alergias', noallergies: 'Sin alergias', inout: 'Comida y pañal', in: 'Entra', outw: 'Sale', meals: ['comida', 'comidas'], oz: 'oz de bebida', poops: ['popó', 'popós'], pees: ['pipí', 'pipís'], lastpoop: 'Último popó', potty: 'Dejar el pañal', toilet: 'en el baño', accidents: ['accidente', 'accidentes'], school: 'De la escuela', moods: 'Emociones', miles: 'Desarrollo', milesby: 'La mayoría lo hace a los', years: 'años', months: 'meses', month: 'mes', tapmile: 'Toca uno para marcarlo: una vez si está practicando, dos si ya lo hace.', marked: 'marcados como ya lo hace', earlier: 'Lista anterior', play: 'Para jugar', playbig: 'Para hacer juntos', stories: 'Hora de cuentos', mind: 'Bueno saber ahora', growth: 'Crecimiento', care: 'Cuidados y vacunas', due: 'Toca', wasdue: 'Tocaba', lastdone: 'última vez', norecord: 'sin fecha registrada', about: 'Datos', latest: 'Lo último', lookafter: 'Cuidado', sayPet: (n) => `Hoy bañamos a ${n}`, how: 'Cómo hacemos las cosas', food: 'Comida de hoy', likes: 'Gustos', health: 'Puntos de salud', busy: 'Siestas y horarios', recent: 'Sueño, salud y rutina', week: 'Todo esta semana', focus: 'Enfoque de la semana', full: 'Ver todo', trysay: 'Prueba decir', lb: 'Peso en libras', inch: 'Estatura en pulgadas', experts: 'Tus expertos', ask: 'Pregunta lo que quieras o cuenta qué pasó.', based: 'En qué se basa', nostory: 'No hay hora de cuentos que quede bien esta semana.', yest: 'ayer', doing: 'ya lo hace', working: 'practicando', notyet: 'todavía no',
-    sayFood: (n) => `${n} comió la mitad del almuerzo y tomó 5 onzas`, sayPotty: (n) => `${n} hizo pipí en el baño y tuvo un accidente`, saySchool: (n) => `La maestra dijo que ${n} compartió sus juguetes`, sayMood: (n) => `${n} hizo un berrinche a la salida y un abrazo ayudó`, sayMile: (n) => `${n} dijo adiós con la mano hoy`, chat: 'Chat', ourday: 'Nuestro día', advice: 'Consejos', kinds: { feeling: 'Emociones de estos días', skill: 'Habilidad de la semana', play: 'Para jugar', game: 'Juego de cinco minutos', cuddle: 'Hora de mimos', care: 'Un poco de cuidado', story: 'Hora de cuentos hoy' }, soonup: 'Las tres cosas de hoy estarán aquí en un minuto.', nextstory: 'La próxima hora de cuentos', otherstory: 'También hoy', plan: 'El día', soFar: 'Hoy hasta ahora', eat: 'Qué preparar', remember: 'Recuerda', practicing: 'Está practicando', know: 'Bueno saber', gotit: 'Listo', gotlist: 'Conseguido en el último día', putback: 'Regresar', nextcare: 'Lo próximo', more: 'Más sobre', wefocus: 'Nuestro enfoque', checkin: { day: '¿Cómo estuvieron los niños hoy y cómo te sientes tú?', week: '¿Cómo estuvieron los niños esta semana y cómo te sientes tú?', nanny: '¿Cómo les fue hoy? Cuéntame todo de una vez.' }, checkhint: 'Toca el micrófono y habla.', sofar: 'Hoy hasta ahora', hints: { title: 'Puedes contar', story: '¿Fueron a la hora de cuentos? ¿Qué tal?', card: (t) => `¿Probaste “${t}”?`, food: '¿Qué comieron y tomaron?', potty: '¿Hubo pipí o popó? ¿Algún accidente?', poop: '¿Hubo popó?', mood: '¿Hubo emociones fuertes? ¿Qué ayudó?', walk: '¿Cómo estuvieron los paseos?', buy: '¿Se está acabando algo?' }, askany: 'Pregunta lo que quieras. Podemos seguir conversando.', vaccines: 'Vacunas y cuidados', menu: 'Menú', back: 'Atrás', weekplan: 'Esta semana', sizes: 'Estatura y peso', weight: 'Peso', games: 'Ideas para jugar', meals2: 'Ideas de comida', record: 'Comida, bebida y pañales', house: 'La casa', free: 'Nada planeado', noorder: 'La lista está vacía.', shop: 'Compras', shophint: 'Toca el micrófono y di lo que falta.', lists: { groceries: 'Comida', baby: 'Cosas de los niños', cook: 'Para la cocinera', home: 'Todo lo demás' }, hintShop: ['¿Qué comida se está acabando?', '¿Pañales, toallitas o fórmula?', '¿Qué necesita la cocinera?'], nocoming: 'No hay nada próximo.', nomeals: 'Cada mañana hay ideas nuevas.', asks: ['No quiere sentarse en el baño. ¿Qué hago ahora?', '¿A qué puedo jugar con él diez minutos?', 'Le quitó el juguete a su hermano y está gritando. Ayuda.'] },
+    sayFood: (n) => `${n} comió la mitad del almuerzo y tomó 5 onzas`, sayPotty: (n) => `${n} hizo pipí en el baño y tuvo un accidente`, saySchool: (n) => `La maestra dijo que ${n} compartió sus juguetes`, sayMood: (n) => `${n} hizo un berrinche a la salida y un abrazo ayudó`, sayMile: (n) => `${n} dijo adiós con la mano hoy`, chat: 'Chat', daily: 'Todos los días', doneby: 'hecho por', loans: 'Libros para devolver a la biblioteca', loansby: (n, d) => `${n} antes del ${d}`, allback: 'Todos devueltos', back1: 'Devuelto', library: 'Libros de la biblioteca', plans: 'Planes', whole: 'Ver todo el plan', step: 'Ahora', from: 'Desde el', skills: 'Habilidades importantes ahora', talkto: 'Para conversar', talkabout: 'Hablen de', askthem: 'Buenas preguntas', duenow: 'Toca ahora', donenow: 'Listo', surecare: '¿Marcar como hecho hoy?', love: 'Guardar este', loved: 'Guardado', saidto: 'Puedes contarme', chathint: 'Toca el micrófono. Cuéntame lo que quieras o pide un consejo.', chatwho: 'Todos ven lo que se guarda sobre los niños. Solo tú ves tus palabras, tus preguntas y los consejos.', chatasks: (n) => ['¿Cómo están los niños hoy?', '¿Cómo te sientes?', '¿Qué comieron hoy?', '¿Hubo berrinches?', `¿${n} está más pegado a ti o ha retrocedido en algo?`],
+    calm: { open: 'Respira', title: 'Un minuto para calmarte', safe: 'Pon al bebé en un lugar seguro, como la cuna. Puede llorar un minuto.', in: 'Inhala despacio, como si olieras chocolate caliente.', out: 'Exhala todavía más despacio. Que no se caigan los malvaviscos.', say: ['Mano en el corazón. Di:', 'Soy buena persona y este es un momento difícil. Puedo con esto.', 'Hago bien mi trabajo y este es un momento difícil. Puedo con esto.'], next: 'Cuando regreses', steps: ['Ve primero con quien esté lastimado o en peligro.', 'Dile al otro: “Te veo. Ya voy.”', 'Agáchate a su altura y habla muy poco.'], again: 'Un minuto más', help: '¿Todavía no te calmas? Déjalos en un lugar seguro, aléjate y llama a alguien de confianza. Si podrías lastimarte o lastimar a un niño, llama o manda un mensaje al 988.', from: 'Basado en Dr. Becky Kennedy, Good Inside, y Tiny Humans, Big Emotions' },
+    kinds: { siblings: 'Entre hermanos', feeling: 'Emociones de estos días', skill: 'Habilidad de la semana', play: 'Para jugar', game: 'Juego de cinco minutos', cuddle: 'Hora de mimos', care: 'Un poco de cuidado', story: 'Hora de cuentos hoy' }, soonup: 'La página de hoy estará aquí en un minuto.', nextstory: 'La próxima hora de cuentos', otherstory: 'También hoy', soFar: 'Hoy hasta ahora', know: 'Bueno saber', gotit: 'Listo', gotlist: 'Conseguido en el último día', putback: 'Regresar', nextcare: 'Lo próximo', more: 'Más sobre', wefocus: 'Nuestro enfoque', checkin: { day: '¿Cómo estuvieron los niños hoy y cómo te sientes tú?', week: '¿Cómo estuvieron los niños esta semana y cómo te sientes tú?', nanny: '¿Cómo les fue hoy? Cuéntame todo de una vez.' }, hints: { title: 'Puedes contar', story: '¿Fueron a la hora de cuentos? ¿Qué tal?', card: (t) => `¿Probaste “${t}”?`, food: '¿Qué comieron y tomaron?', potty: '¿Hubo pipí o popó? ¿Algún accidente?', poop: '¿Hubo popó?', mood: '¿Hubo emociones fuertes? ¿Qué ayudó?', walk: '¿Cómo estuvieron los paseos?', buy: '¿Se está acabando algo?' }, vaccines: 'Vacunas y cuidados', menu: 'Menú', back: 'Atrás', weekplan: 'Esta semana', sizes: 'Estatura y peso', weight: 'Peso', games: 'Ideas para jugar', meals2: 'Ideas de comida', record: 'Comida, bebida y pañales', house: 'La casa', free: 'Nada planeado', noorder: 'La lista está vacía.', shop: 'Compras', shophint: 'Toca el micrófono y di lo que falta.', lists: { groceries: 'Comida', baby: 'Cosas de los niños', cook: 'Para la cocinera', home: 'Todo lo demás' }, hintShop: ['¿Qué comida se está acabando?', '¿Pañales, toallitas o fórmula?', '¿Qué necesita la cocinera?'], nocoming: 'No hay nada próximo.', nomeals: 'Cada mañana hay ideas nuevas.' },
 };
-const TOPICS_ES = { Food: 'Comida', Drinks: 'Bebida', Poop: 'Popó', 'Pee and potty': 'Pipí y baño', Sleep: 'Sueño', 'Story time': 'Hora de cuentos', Mood: 'Emociones', Play: 'Juego', School: 'Escuela', Health: 'Salud', 'New skill': 'Nueva habilidad', Milestone: 'Desarrollo', 'Likes and dislikes': 'Gustos', Routine: 'Rutina', Other: 'Otro', Growth: 'Crecimiento', Focus: 'Enfoque', Instruction: 'Instrucción', 'To order': 'Por comprar', Ordered: 'Pedido', 'List changed': 'Lista cambiada', 'Coming up': 'Próximamente', 'Pet care': 'Cuidado', Weekly: 'Resumen semanal', Reminder: 'Recordatorio', None: 'nada', 'A few bites': 'unos bocados', 'About half': 'la mitad', Most: 'casi todo', All: 'todo', hard: 'duro', soft: 'blando', loose: 'suelto', toilet: 'baño', accident: 'accidente', diaper: 'pañal', 'doing it': 'ya lo hace', 'working on it': 'practicando', 'not yet': 'todavía no', Breakfast: 'Desayuno', Snack: 'Merienda', Lunch: 'Almuerzo', Dinner: 'Cena', Bedtime: 'Antes de dormir' };
+const TOPICS_ES = { Food: 'Comida', Drinks: 'Bebida', Poop: 'Popó', 'Pee and potty': 'Pipí y baño', Sleep: 'Sueño', 'Story time': 'Hora de cuentos', Mood: 'Emociones', Play: 'Juego', School: 'Escuela', Health: 'Salud', 'New skill': 'Nueva habilidad', Milestone: 'Desarrollo', 'Likes and dislikes': 'Gustos', Routine: 'Rutina', Other: 'Otro', Growth: 'Crecimiento', Focus: 'Enfoque', Instruction: 'Instrucción', 'To order': 'Por comprar', Ordered: 'Pedido', 'List changed': 'Lista cambiada', 'Coming up': 'Próximamente', 'Pet care': 'Cuidado', 'Every day': 'Todos los días', Returned: 'Devuelto', Weekly: 'Resumen semanal', Reminder: 'Recordatorio', None: 'nada', 'A few bites': 'unos bocados', 'About half': 'la mitad', Most: 'casi todo', All: 'todo', hard: 'duro', soft: 'blando', loose: 'suelto', toilet: 'baño', accident: 'accidente', diaper: 'pañal', 'doing it': 'ya lo hace', 'working on it': 'practicando', 'not yet': 'todavía no', Breakfast: 'Desayuno', Snack: 'Merienda', Lunch: 'Almuerzo', Dinner: 'Cena', Bedtime: 'Antes de dormir' };
 const ICON = Object.fromEntries(Object.entries({
   today: 'M4 11l8-7 8 7v9H4zM10 20v-6h4v6', talk: 'M4 5h16v11H10l-5 4v-4H4z', inout: 'M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 3c-2 1-3 4-3 7h3zM17 3v18', potty: 'M6 4v8h12a6 6 0 0 1-6 6H9a5 5 0 0 1-3-6M9 18l-1 3h7l-1-3', school: 'M3 9l9-5 9 5-9 5zM7 11v5c3 2 7 2 10 0v-5M21 9v5', moods: 'M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z', miles: 'M5 21V4M5 5h12l-2 4 2 4H5', play: 'M12 3l2.6 5.6 6.1.7-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.300 9.300l6.100-.7z', stories: 'M12 6c-2-2-5-2-8-1v13c3-1 6-1 8 1 2-2 5-2 8-1V5c-3-1-6-1-8 1zM12 6v13', mind: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10c1 1 1 2 1 2h6s0-1 1-2a6 6 0 0 0-4-10z', growth: 'M4 20h16M6 16l4-5 3 3 6-8M19 6h-4M19 6v4', how: 'M5 4h14v16H5zM9 9h6M9 13h6', coming: 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4', order: 'M4 5h2l2 10h9l2-7H7M9 19h.01M16 19h.01', care: 'M12 20c-4 0-6-1.500-6-3.500S9 12 12 12s6 2.500 6 4.500S16 20 12 20zM5 12a1.500 2 0 1 0 0-4 1.500 2 0 0 0 0 4zM19 12a1.500 2 0 1 0 0-4 1.500 2 0 0 0 0 4zM9.500 8a1.500 2 0 1 0 0-4 1.500 2 0 0 0 0 4zM14.500 8a1.500 2 0 1 0 0-4 1.500 2 0 0 0 0 4z', recent: 'M12 7v5l3 2M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18z', kid: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM5 21c0-4 3-6.500 7-6.500s7 2.500 7 6.500', experts: 'M9 11a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM3 20c0-4 3-6 6-6s6 2 6 6M16 4a3.500 3.500 0 0 1 0 7M18 14c2 1 3 3 3 6',
 }).map(([k, d]) => [k, `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`]));
-let state, version = '', tab = '', part = 'day', menu = '', sent = '', open = '', W = WORDS.en, spanish = false;
+let state, version = '', tab = '', menu = '', sent = '', open = '', W = WORDS.en, spanish = false;
 const word = (s) => (spanish && TOPICS_ES[s]) || s;
 const locale = () => (spanish ? 'es-US' : 'en-US');
 const clock = (iso) => new Date(iso).toLocaleTimeString(locale(), { hour: 'numeric', minute: '2-digit' });
@@ -40,18 +44,38 @@ const inOut = (d) => `<div class="nums">${num(d.meals, W.meals)}${num(d.oz, W.oz
 const lastPoop = (c) => (c.last_poop ? `<p class="m">${W.lastpoop}: ${stamp(c.last_poop.when)}${c.last_poop.stool ? `, ${word(c.last_poop.stool)}` : ''}</p>` : '');
 const training = (c) => c.months >= 18 && c.months < 60;
 
-// The three things for today. A story time that fits always comes first.
-function threeThings(c) {
-  if (!c.page) return `<section class="box"><p class="m">${W.soonup}</p></section>`;
+// A story time that fits today always comes first, then the cards for the day.
+const heart = (c, x) => (x.key ? `<button class="heart${x.loved ? ' on' : ''}" data-do="love" data-id="${c.id}" data-title="${esc(x.key)}" aria-pressed="${!!x.loved}" aria-label="${x.loved ? W.loved : W.love}: ${esc(x.title)}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20S4 15 4 9a4 4 0 0 1 8-1 4 4 0 0 1 8 1c0 6-8 11-8 11z"/></svg></button>` : '');
+const card = (c, lab, x) => `<section class="box card"><div class="row"><div class="grow"><p class="lab">${lab}</p><h2>${esc(x.title)}</h2></div>${heart(c, x)}</div><p>${esc(x.text)}</p>${x.extra ? `<p class="m">${W.otherstory}: ${esc(x.extra)}</p>` : ''}${from(x)}</section>`;
+function todayCards(c) {
   const [story, ...others] = c.stories_today || [], next = !c.pet && c.months < 18 && !story && c.stories[0];
   const cards = [
     ...(story ? [{ kind: 'story', title: `${clock(story.start)}, ${story.library}`, text: story.title, extra: others.map((s) => `${clock(s.start)}, ${s.library}`).join('; ') }] : []),
-    ...c.page.cards,
-  ].slice(0, 3);
-  return `${c.focus ? `<p class="focus">${W.wefocus}: <b>${esc(c.focus)}</b></p>` : ''}${cards.map((x) => `<section class="box card"><p class="lab">${W.kinds[x.kind]}</p><h2>${esc(x.title)}</h2><p>${esc(x.text)}</p>${x.extra ? `<p class="m">${W.otherstory}: ${esc(x.extra)}</p>` : ''}${from(x)}</section>`).join('')}${next ? `<p class="next m">${W.nextstory}: ${day(next.start, { weekday: 'long' })}, ${clock(next.start)}, ${esc(next.library)}</p>` : ''}`;
+    ...(c.page?.cards || []),
+  ];
+  const m = c.page?.moment;
+  return `${c.focus ? `<p class="focus">${W.wefocus}: <b>${esc(c.focus)}</b></p>` : ''}${c.page ? '' : `<section class="box"><p class="m">${W.soonup}</p></section>`}${cards.map((x) => card(c, W.kinds[x.kind], x)).join('')}${m ? card(c, esc(m.when), m) : ''}${next ? `<p class="next m">${W.nextstory}: ${day(next.start, { weekday: 'long' })}, ${clock(next.start)}, ${esc(next.library)}</p>` : ''}`;
 }
-const head = (c) => `<div class="who"><span class="face">${esc(c.name[0])}</span><div class="grow"><h1>${esc(c.name)}</h1><p class="m">${day(state.today)}${c.allergies?.length ? ` <span class="tag hot">${W.allergies}: ${esc(c.allergies.join(', '))}</span>` : ''}</p></div>${burger()}</div>`;
-const burger = () => `<button id="burger" data-menu="menu" aria-label="${W.menu}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>`;
+const section = (title, body, cls = '') => (body ? `<section class="box ${cls}"><h2>${title}</h2>${body}</section>` : '');
+// What must not be forgotten today. A tick shows who did it, so it isn't done twice.
+const everyDay = (c) => section(W.daily, c.daily?.length && `${c.daily.map((x) => `<button class="mile ${x.done ? 'doing' : ''}" data-do="daily" data-id="${x.id}" data-done="${x.done ? 0 : 1}" aria-pressed="${!!x.done}"><span class="dot" aria-hidden="true">${x.done ? '✓' : ''}</span><span>${esc(x.text)}<br><span class="m">${clock(`2000-01-01T${x.time}`)}${x.done ? `, ${W.doneby} ${esc(x.done.by)}, ${clock(x.done.at)}` : ''}</span></span></button>`).join('')}${c.daily.some((x) => x.private) ? `<p class="m">${W.only}</p>` : ''}`);
+// Library books that are due within a week, or late.
+const short = (iso) => day(iso, { weekday: 'long', month: 'short', day: 'numeric' });
+const bookList = (list) => `${lines(list, (x) => `<div class="row"><span class="grow"><b>${esc(x.title)}</b><br><span class="m">${x.author ? `${esc(x.author)}. ` : ''}${x.due < state.today ? W.wasdue : W.due} ${short(x.due)}</span></span><button class="pill" data-do="returned" data-id="${x.id}">${W.back1}</button></div>`)}${list.length > 1 ? `<button class="pill" data-do="returned" data-id="${list.map((x) => x.id).join()}">${W.allback}</button>` : ''}`;
+function books() {
+  const near = new Date(Date.parse(`${state.today}T12:00Z`) + 7 * 864e5).toISOString().slice(0, 10), list = state.loans.filter((x) => x.due <= near);
+  if (!list.length) return '';
+  const dates = [...Map.groupBy(list, (x) => x.due)].map(([d, xs]) => W.loansby(xs.length, short(d)));
+  return `<section class="box card"><p class="lab">${W.loans}</p><h2>${dates.join('<br>')}</h2>${fold('books', W.library, bookList(list))}</section>`;
+}
+// A plan shows the step for today, with the rest folded away.
+function plan(c, g) {
+  const now = g.steps.findLast((x) => x.from && x.from <= state.today), step = (x) => `<b>${esc(x.title)}</b>${x.from ? ` <span class="m">${W.from} ${day(x.from, { month: 'short', day: 'numeric' })}</span>` : ''}<br>${esc(x.text)}`;
+  return `<section class="box"><h2>${esc(g.title)}</h2><p>${esc(g.lead)}</p>${now ? `<p class="lab">${W.step}</p><p>${step(now)}</p>` : ''}${fold(`${c.id}${g.id}`, W.whole, lines(g.steps, step) + (g.sources.length ? `<p>${g.sources.map((x) => `<a class="by" href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">${esc(x.title)} ↗</a>`).join(' ')}</p>` : ''))}</section>`;
+}
+const talking = (t) => section(W.talkto, t && `<h3>${W.talkabout}</h3>${lines(t.about, esc)}<h3>${W.askthem}</h3>${lines(t.ask, (x) => `“${esc(x.replace(/^["“]|["”]$/g, ''))}”`)}<p>${esc(t.how)}</p>${from(t)}`);
+const head = (c) => `<div class="who"><span class="face">${esc(c.name[0])}</span><div class="grow"><h1>${esc(c.name)}</h1><p class="m">${day(state.today, { weekday: 'short', month: 'short', day: 'numeric' })}${c.allergies?.length ? ` <span class="tag hot">${W.allergies}: ${esc(c.allergies.join(', '))}</span>` : ''}</p></div>${burger()}</div>`;
+const burger = () => `<button id="calmer" data-do="calm" aria-label="${W.calm.title}">${W.calm.open}</button><button id="burger" data-menu="menu" aria-label="${W.menu}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>`;
 // The next seven days: school and naps once at the top, then what is on each day.
 function weekPlan(c) {
   const days = Array.from({ length: 7 }, (_, n) => new Date(Date.parse(`${state.today}T12:00Z`) + n * 864e5).toISOString().slice(0, 10));
@@ -59,7 +83,7 @@ function weekPlan(c) {
   const hour = (t) => clock(`2000-01-01T${t}`);
   return `${lines(c.busy, (b) => `<b>${esc(b.what)}</b> <span class="m">${hour(b.from)} – ${hour(b.to)}</span>`)}${days.map((d) => { const list = on(d); return `<h3>${d === state.today ? W.today : day(d)}</h3>${lines(list, (x) => `<b>${clock(x.at)}</b> ${esc(x.what)}${x.where ? `<br><span class="m">${esc(x.where)}</span>` : ''}`) || `<p class="m">${W.free}</p>`}`; }).join('')}`;
 }
-const gameList = (c) => lines(c.ideas, (x) => `<b>${esc(x.title)}</b><br>${esc(x.text)}`);
+const gameList = (c) => lines(c.ideas, (x) => `<div class="row"><span class="grow"><b>${esc(x.title)}</b><br>${esc(x.text)}</span>${heart(c, x)}</div>`);
 
 function pottyBox(c) {
   const most = Math.max(4, ...c.days.map((d) => d.toilet + d.accidents)), d = c.days.at(-1), any = c.days.some((x) => x.toilet || x.accidents);
@@ -115,7 +139,7 @@ function childParts(c) {
 function petParts(p) {
   const month = (d) => day(d, { month: 'short', day: 'numeric', year: 'numeric' });
   const parts = {
-    care: [W.vaccines, `${lines(p.care, (x) => `<div class="row"><div class="grow"><b>${esc(x.item)}</b><br><span class="m">${x.last ? `${W.lastdone} ${month(x.last)}` : W.norecord}${x.note ? `. ${esc(x.note)}` : ''}</span></div>${x.next_due >= state.today ? `<span class="due">${W.due} ${month(x.next_due)}</span>` : ''}</div>`)}${say(W.sayPet(p.name))}`],
+    care: [W.vaccines, `${lines(p.care, (x) => `<div class="row"><div class="grow"><b>${esc(x.item)}</b><br><span class="m">${x.last ? `${W.lastdone} ${month(x.last)}` : W.norecord}${x.note ? `. ${esc(x.note)}` : ''}</span></div>${x.next_due && (x.again || x.next_due >= state.today) ? `<span class="due">${W.due} ${month(x.next_due)}</span>` : ''}</div>`)}${say(W.sayPet(p.name))}`],
     coming: [W.coming, soon(state.coming.filter((x) => x.children.includes(p.id)))],
     recent: [W.latest, lines(p.updates, (u) => entry(u, { remove: true }))],
     growth: [W.lb, chart(p.growth, 'weight_lb', W.lb)],
@@ -125,6 +149,7 @@ function petParts(p) {
 }
 const houseParts = () => ({
   coming: [W.coming, soon(state.coming, true) || `<p class="m">${W.nocoming}</p>`],
+  library: [W.library, state.loans.length && bookList(state.loans)],
   experts: [W.experts, lines(state.experts, (e) => `<b>${esc(e.name)}</b><br><span class="m">${esc(e.who)}</span><br>${esc(e.helps_with)}`)],
 });
 // Three lists that are always there, and a fourth for anything that fits none of them.
@@ -156,22 +181,17 @@ function reply(n) {
   const did = n.saved?.length || n.corrected;
   return `${n.urgent ? `<p class="hot tag"><b>${W.urgent}</b></p>` : ''}${n.answer ? prose(n.answer) : n.asking ? `<p class="dots"><i></i><i></i><i></i> <span class="m">${W.thinking}</span></p>` : ''}${n.based_on?.length ? `<p class="lab">${W.based}</p>${n.based_on.map((b) => `<div class="exp"><b>${esc(b.expert)}</b><br>${esc(b.idea)}</div>`).join('')}` : ''}${n.sources?.length ? `<p>${n.sources.map((s) => `<a class="by" href="${esc(s.url)}" target="_blank" rel="noopener noreferrer">${esc(s.title)} ↗</a>`).join(' ')}</p>` : ''}${n.question ? `<p><b>${esc(n.question)}</b></p>` : ''}${did ? `<div class="saved"><p class="m"><b>✓ ${n.saved?.length ? W.saved : W.corrected}</b></p>${lines(n.saved, (x) => `<b>${esc([...(x.children || []).map((id) => kid(id)?.name), word(x.topic)].join(' · '))}</b><br>${esc(x.text)}${facts(x) ? ` <span class="m">(${esc(facts(x))})</span>` : ''}${x.start ? `<br><span class="m">${when(x)}</span>` : ''}`)}<button class="pill" data-do="undo" data-id="${n.id}">${W.undo}</button></div>` : n.answer || n.asking || n.question ? '' : `<p>${W.nothing}</p>`}`;
 }
+// What was saved, in a list. Anything wrong can be taken off.
+const savedList = (list) => lines(list, (x) => `<div class="row"><div class="grow"><b>${esc([...(x.children || []).map((id) => kid(id)?.name), word(x.topic)].filter(Boolean).join(' · '))}</b><br>${esc(x.text)}${facts(x) ? ` <span class="m">(${esc(facts(x))})</span>` : ''}${x.start ? `<br><span class="m">${when(x)}</span>` : ''}</div>${x.mine && x.id ? `<button class="x" data-do="delete" data-id="${x.id}" aria-label="${W.remove}: ${esc(x.text)}">×</button>` : ''}</div>`);
+const youngest = () => state.children.toSorted((a, b) => a.months - b.months)[0]?.name || '';
+// One conversation for everything: what they said, what came of it, and what others saved.
 function chatTab() {
   const due = state.check_in;
-  $('#head').innerHTML = `<div id="parts" role="tablist">${[['day', W.ourday], ['advice', W.advice]].map(([id, t]) => `<button role="tab" data-part="${id}" aria-selected="${id === part}">${t}</button>`).join('')}</div>`;
-  $('#head').innerHTML = `<div class="who">${$('#head').innerHTML}${burger()}</div>`;
-  if (part === 'advice') {
-    let date = '';
-    const list = state.talk.filter((n) => n.chat).map((n) => { const d = n.at.slice(0, 10), head = d === date ? '' : `<p class="when">${d === state.today ? W.today : day(d)}</p>`; date = d; return `${head}<div class="me"><p>${esc(n.words)}</p></div><div class="it">${reply(n)}</div>`; }).join('');
-    return `<div class="talk">${list || `<p class="m">${W.askany}</p><div class="try">${W.asks.map((q) => `<div>“${esc(q)}”</div>`).join('')}</div>`}</div>`;
-  }
-  // Everything from today in one list, whoever it is about and whoever said it.
-  const seen = new Map();
-  for (const c of all()) for (const u of c.updates) if (u.when.startsWith(state.today) && u.topic !== 'Likes and dislikes') seen.set(u.id, u);
-  const names = (u) => u.children.map((id) => kid(id)?.name).filter(Boolean).join(', ');
-  const now = [...seen.values()].sort((a, b) => b.when.localeCompare(a.when));
-  const stuck = state.talk.filter((n) => n.status === 'failed' || (n.status === 'waiting' && n.id !== sent && !n.chat));
-  return `<div class="page">${due ? `<section class="box ask"><h2>${esc(state.me.role === 'parent' ? W.checkin[due] : W.checkin.nanny)}</h2><p class="m">${W.checkhint}</p></section>` : ''}${stuck.map((n) => `<section class="box"><p class="m">“${esc(n.words)}”</p>${reply(n)}</section>`).join('')}<section class="box"><h2>${W.sofar}</h2>${lines(now, (u) => `<div class="row"><div class="grow"><b>${esc(names(u))}</b> <span class="m">${clock(u.when)}, ${esc(u.by)}</span><br>${esc(u.text)}${facts(u) ? ` <span class="m">(${esc(facts(u))})</span>` : ''}</div>${u.mine ? `<button class="x" data-do="delete" data-id="${u.id}" aria-label="${W.remove}: ${esc(u.text)}">×</button>` : ''}</div>`) || `<p class="m">${W.none}</p>`}</section></div>`;
+  $('#head').innerHTML = `<div class="who"><h1 class="grow">${W.chat}</h1>${burger()}</div>`;
+  let date = '';
+  const all = [...state.others.map((n) => ({ ...n, other: true })), ...state.talk].sort((a, b) => a.at.localeCompare(b.at));
+  const list = all.map((n) => { const d = n.at.slice(0, 10), top = d === date ? '' : `<p class="when">${d === state.today ? W.today : day(d)}</p>`; date = d; return `${top}${n.other ? `<div class="it other"><p class="m"><b>${esc(n.by)}</b>, ${clock(n.at)}</p>${savedList(n.saved)}</div>` : `<div class="me"><p>${esc(n.words)}</p></div><div class="it">${reply(n)}</div>`}`; }).join('');
+  return `<div class="talk">${list}<section class="box ask"><h2>${due ? esc(state.me.role === 'parent' ? W.checkin[due] : W.checkin.nanny) : W.saidto}</h2><p class="m">${W.chathint}</p><ul class="hints">${W.chatasks(youngest()).map((x) => `<li>${esc(x)}</li>`).join('')}</ul><p class="m">${W.chatwho}</p></section></div>`;
 }
 // Shows what was just saved, over the tab they are on. A question opens Talk
 // instead, because the answer needs the room.
@@ -179,40 +199,50 @@ function chatTab() {
 // answered, and whatever they say is sorted in the same way.
 function hints() {
   const c = menu ? undefined : kid(tab), H = W.hints, about = c ? [c] : state.children, told = (topic) => about.some((k) => k.updates.some((u) => u.topic === topic && u.when.startsWith(state.today)));
-  if (inAdvice()) return '';
   const play = c?.page?.cards.find((x) => ['play', 'game'].includes(x.kind));
-  const list = tab === 'shopping' && !menu ? W.hintShop : c?.pet ? [play && H.card(play.title), H.walk] : [about.some((k) => k.stories_today?.length) && !told('Story time') && H.story, play && H.card(play.title), !told('Food') && H.food, about.some(training) ? H.potty : H.poop, about.some((k) => k.months >= 18) && H.mood, !c && H.buy];
-  return `<div class="it"><p class="lab">${H.title}</p><ul class="hints">${list.filter(Boolean).slice(0, 4).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
+  const list = tab === 'shopping' && !menu ? W.hintShop : inChat() ? W.chatasks(youngest()) : c?.pet ? [play && H.card(play.title), H.walk] : [about.some((k) => k.stories_today?.length) && !told('Story time') && H.story, play && H.card(play.title), !told('Food') && H.food, about.some(training) ? H.potty : H.poop, about.some((k) => k.months >= 18) && H.mood, !c && H.buy];
+  return `<div class="it"><p class="lab">${H.title}</p><ul class="hints">${list.filter(Boolean).slice(0, 5).map((x) => `<li>${esc(x)}</li>`).join('')}</ul></div>`;
 }
-const inAdvice = () => !menu && tab === 'chat' && part === 'advice';
+const inChat = () => !menu && tab === 'chat';
 function sheet() {
   if (recorder) { $('#sheet').innerHTML = hints(); return; }
   const n = state.talk.at(-1);
-  if (n && n.id === sent && !inAdvice() && n.chat && n.status === 'done') { sent = ''; menu = ''; tab = 'chat'; part = 'advice'; draw(); toEnd(); return; }
-  $('#sheet').innerHTML = !n || inAdvice() || n.id !== sent ? '' : `<div class="it"><div class="row"><span class="m grow">“${esc(n.words.length > 90 ? `${n.words.slice(0, 90)}…` : n.words)}”</span><button class="x" data-do="close" aria-label="${W.close}">×</button></div>${reply(n)}</div>`;
+  if (n && n.id === sent && !inChat() && n.chat && n.status === 'done') { sent = ''; menu = ''; tab = 'chat'; draw(); toEnd(); return; }
+  $('#sheet').innerHTML = !n || inChat() || n.id !== sent ? '' : `<div class="it"><div class="row"><span class="m grow">“${esc(n.words.length > 90 ? `${n.words.slice(0, 90)}…` : n.words)}”</span><button class="x" data-do="close" aria-label="${W.close}">×</button></div>${reply(n)}</div>`;
 }
-// Below the three things: what someone looking after them needs to have at hand.
+// Below the cards: plans, talking, skills and what is coming up.
 function below(c) {
-  if (!c.page) return '';
-  const section = (title, body, cls = '') => (body ? `<section class="box ${cls}"><h2>${title}</h2>${body}</section>` : '');
   const near = new Date(Date.parse(`${state.today}T12:00Z`) + 14 * 864e5).toISOString().slice(0, 10);
   const coming = section(W.coming, soon(state.coming.filter((x) => x.children.includes(c.id) && x.start.slice(0, 10) <= near).slice(0, 3)));
-  const today = c.updates.filter((u) => u.when.startsWith(state.today) && u.topic !== 'Likes and dislikes');
-  if (c.pet) {
-    const due = [...Map.groupBy(c.care.filter((x) => x.next_due >= state.today), (x) => x.next_due)].slice(0, 3).map(([next_due, xs]) => ({ next_due, item: xs.map((x) => x.item).join(', ') }));
-    return section(W.soFar, lines(today, (u) => entry(u, { remove: true }))) + section(W.know, c.page.know && `<p>${esc(c.page.know)}</p>`) + section(W.nextcare, lines(due, (x) => `<div class="row"><b class="grow">${esc(x.item)}</b><span class="m nowrap">${day(x.next_due, { month: 'short', day: 'numeric', year: 'numeric' })}</span></div>`)) + coming;
-  }
-  // Story times go in by time. A line without a time stays after the one before it.
-  const plan = c.page.day.map((x) => ({ ...x }));
-  for (const x of c.stories_today || []) { const at = x.start.slice(11, 16), i = plan.findIndex((p) => p.time > at); plan.splice(i < 0 ? plan.length : i, 0, { time: at, what: W.kinds.story, how: `${x.title}, ${x.library}` }); }
-  const m = c.page.moment, d = c.days.at(-1), working = c.milestones.filter((x) => x.status === 'working on it');
-  return section(W.plan, `<ol class="plan">${plan.map((x) => `<li><span class="at">${x.time ? clock(`2000-01-01T${x.time}`) : ''}</span><span><b>${esc(x.what)}</b>${x.how ? `<br>${esc(x.how)}` : ''}</span></li>`).join('')}</ol>`)
-    + section(W.soFar, inOut(d) + (training(c) ? `<div class="nums">${num(d.toilet, W.toilet, 'good')}${num(d.accidents, W.accidents, 'oops')}</div>` : '') + lastPoop(c))
-    + section(W.eat, lines(c.page.meals, (x) => `<b>${esc(x.name)}</b><br>${esc(x.how)}`))
-    + (m ? `<section class="box card"><p class="lab">${esc(m.when)}</p><h2>${esc(m.title)}</h2><p>${esc(m.text)}</p>${from(m)}</section>` : '')
-    + section(W.remember, lines(c.page.remember, esc)) + section(W.practicing, lines(working, (x) => esc(x.text))) + coming;
+  if (!c.pet) return talking(c.page?.talk) + c.guides.map((g) => plan(c, g)).join('') + section(W.skills, lines(c.page?.skills, (x) => `<b>${esc(x.title)}</b><br>${esc(x.how)}`)) + coming;
+  const today = c.updates.filter((u) => u.when.startsWith(state.today) && u.topic !== 'Likes and dislikes'), now = careNow(c);
+  const due = [...Map.groupBy(c.care.filter((x) => x.next_due >= state.today && !now.includes(x)), (x) => x.next_due)].slice(0, 3).map(([next_due, xs]) => ({ next_due, item: xs.map((x) => x.item).join(', ') }));
+  return section(W.soFar, lines(today, (u) => entry(u, { remove: true }))) + section(W.know, c.page?.know && `<p>${esc(c.page.know)}</p>`) + section(W.nextcare, lines(due, (x) => `<div class="row"><b class="grow">${esc(x.item)}</b><span class="m nowrap">${day(x.next_due, { month: 'short', day: 'numeric', year: 'numeric' })}</span></div>`)) + coming;
 }
-const front = (c) => { $('#head').innerHTML = head(c); return `<div class="page">${threeThings(c)}${below(c)}</div>`; };
+// A pet's jobs that come around again stay at the top from a few days before until they are done.
+const careNow = (p) => { const near = new Date(Date.parse(`${state.today}T12:00Z`) + 3 * 864e5).toISOString().slice(0, 10); return p.care.filter((x) => x.again && x.next_due <= near); };
+const petJobs = (p) => careNow(p).map((x) => `<section class="box card"><p class="lab">${x.next_due <= state.today ? W.duenow : `${W.due} ${short(x.next_due)}`}</p><h2>${esc(x.item)}</h2>${x.note ? `<p>${esc(x.note)}</p>` : ''}<button class="pill" data-do="pet-care" data-id="${x.id}">${W.donenow}</button></section>`).join('');
+const front = (c) => { $('#head').innerHTML = head(c); return `<div class="page">${c.pet ? petJobs(c) : everyDay(c) + books()}${todayCards(c)}${below(c)}</div>`; };
+// One minute to calm down, for whoever is looking after them. It needs no connection.
+let calmTimer;
+function calm(on) {
+  const C = W.calm, el = $('#calm'), at = Date.now();
+  clearInterval(calmTimer); el.hidden = !on; document.body.classList.toggle('calming', on);
+  if (!on) return;
+  const shown = (html) => { if (el.dataset.now !== html) { el.dataset.now = html; $('#calmtext').innerHTML = html; } };
+  el.dataset.now = ''; el.className = '';
+  el.innerHTML = `<div><button class="x" data-do="calm-off" aria-label="${W.close}">×</button><div class="circle" aria-hidden="true"></div><div id="calmtext" aria-live="polite"></div></div>`;
+  const tick = () => {
+    const s = (Date.now() - at) / 1000;
+    if (s < 8) return shown(`<p>${C.safe}</p>`);
+    if (s < 48) { el.className = 'breathing'; return shown(`<p>${(s - 8) % 10 < 4 ? C.in : C.out}</p>`); }
+    el.className = '';
+    if (s < 60) return shown(`<p class="m">${C.say[0]}</p><p>${state.me.role === 'parent' ? C.say[1] : C.say[2]}</p>`);
+    clearInterval(calmTimer); el.className = 'end';
+    shown(`<h2>${C.next}</h2><ul class="steps">${C.steps.map((x) => `<li>${x}</li>`).join('')}</ul><button class="pill" data-do="calm">${C.again}</button> <button class="pill" data-do="calm-off">${W.close}</button><p class="m">${C.help}</p><p class="m">${C.from}</p>`);
+  };
+  tick(); calmTimer = setInterval(tick, 250); el.querySelector('button').focus();
+}
 const remembered = () => { let was = ''; try { was = localStorage.tab; } catch {} return ['chat', 'shopping'].includes(was) || kid(was) ? was : state.children.toSorted((a, b) => a.months - b.months)[0]?.id || 'chat'; };
 function draw() {
   if (!state) return;
@@ -229,7 +259,7 @@ function draw() {
   if (!recorder && !kept) idle('');
 }
 // Puts what they just said at the top, with the answer below it.
-const toEnd = () => { if (inAdvice()) [...document.querySelectorAll('.me')].at(-1)?.scrollIntoView({ block: 'start' }); };
+const toEnd = () => { if (inChat()) ([...document.querySelectorAll('.me')].at(-1) || $('.talk'))?.scrollIntoView({ block: 'start' }); };
 async function refresh(force) {
   if (document.hidden && !force) return;
   try {
@@ -246,10 +276,15 @@ const post = async (path, fields) => { await fetch(path, { method: 'POST', body:
 document.addEventListener('toggle', (e) => { const id = e.target.dataset?.id; if (id) open = e.target.open ? `${open}|${id}|` : open.replaceAll(`|${id}|`, ''); }, true);
 document.addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
-  if (b.dataset.tab) { if (state.talk.at(-1)?.status !== 'waiting') sent = ''; tab = b.dataset.tab; menu = ''; if (tab === 'chat') part = 'day'; try { localStorage.tab = tab; } catch {} draw(); scrollTo(0, 0); }
+  if (b.dataset.tab) { if (state.talk.at(-1)?.status !== 'waiting') sent = ''; tab = b.dataset.tab; menu = ''; try { localStorage.tab = tab; } catch {} draw(); if (tab === 'chat') $('.ask')?.scrollIntoView({ block: 'end' }); else scrollTo(0, 0); }
   if (b.dataset.menu !== undefined) { menu = b.dataset.menu; draw(); scrollTo(0, 0); }
-  if (b.dataset.part) { part = b.dataset.part; draw(); scrollTo(0, 0); toEnd(); }
   const act = b.dataset.do, id = b.dataset.id; if (!act) return;
+  if (act === 'calm') calm(true);
+  if (act === 'calm-off') calm(false);
+  if (act === 'daily') post('/daily', { id, done: b.dataset.done });
+  if (act === 'love') post('/love', { id, title: b.dataset.title });
+  if (act === 'pet-care' && confirm(W.surecare)) post('/pet-care', { id });
+  if (act === 'returned') post('/returned', id.split(',').map((x) => ['id', x]));
   if (act === 'close') { sent = ''; sheet(); }
   if (act === 'undo') post('/tell/undo', { id });
   if (act === 'again') post('/tell/again', { id });
@@ -268,7 +303,7 @@ function idle(text) { document.body.classList.remove('on'); mic.disabled = false
 async function send() {
   mic.disabled = true; cancel.hidden = true; document.body.classList.remove('on'); tell(W.sending);
   try {
-    const r = await fetch(`/voice?in=${menu ? '' : tab === 'chat' ? part : tab === 'shopping' ? tab : ''}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: kept });
+    const r = await fetch(`/voice?in=${menu ? '' : tab === 'chat' ? tab : tab === 'shopping' ? tab : ''}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: kept });
     if (r.ok) { kept = null; idle(''); sent = await r.text(); await refresh(true); return; }
     if (r.status === 422) { kept = null; idle(W.nowords); return; }
     idle(r.status === 401 ? W.out : W.notsent);

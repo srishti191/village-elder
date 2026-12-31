@@ -45,9 +45,13 @@ Start the program with `npm start`. To connect Claude Code, run:
 
 The app is a private web page that anyone with access can save to their phone's Home Screen. One large microphone button is on every screen. It has no fields, and no screen should ever add one.
 
-The front pages are only for today. Each child and pet has a page that starts with at most three things to know. Below them is what someone looking after the child needs at hand: the plan for the day, what has happened so far, what to make, what to remember and what is coming up. Shopping has a list for groceries, one for the children's things and one for the cook. Chat has two parts. "Our day" asks how the day went and lists what everyone said today, whichever child it was about. "Advice" is a conversation in which people speak and the app writes back. Everything else is in the menu: the week, growth, meals, games, milestones and more. Keep it that way, because the front pages only work if the top of each one can be read at a glance.
+The front pages are only for today. Each child's page starts with what must not be forgotten: daily reminders that anyone can tick, and library books that are due. A tick shows who did it, so that nobody gives something twice. After those come short cards for the day, such as a skill, a feeling, something about brothers and sisters, and games. An older child's page also has things to talk about and good questions to ask, and a baby's has something to do during ordinary care. Below them are any step-by-step plans, the skills that matter now and what is coming up. A heart keeps a game for good. Shopping has a list for groceries, one for the children's things and one for the cook. Everything else is in the menu: the week, growth, meals, games, milestones and more. Keep each card short, because the pages only work if they can be read at a glance.
 
-`today.js` writes the front pages early each morning from the last ten days, the experts' advice, the story times and whatever the parents say they want to focus on. A teacher's report about something a child finds hard, such as taking turns, sets that child's skill for the week. When a parent changes the focus, that child's page is rewritten. Everyone reads these pages, so they are made only from what everyone may see.
+Chat is one conversation. People say how the day went or ask for advice in the same place, and the app sorts out which it was. Everyone sees what was saved about the children, whoever said it. Only the speaker sees their own words, their questions, the answers, and anything they said about how they feel.
+
+The Breathe button on every page leads one minute of slow breathing, for whoever is looking after the children when it all gets too much. It then says what to do first when they go back.
+
+`today.js` writes the front pages early each morning from the last ten days, the experts' advice, the story times and whatever the parents say they want to focus on. A teacher's report about something a child finds hard, such as taking turns, sets that child's skill for the week. When a parent changes the focus, that child's page is rewritten. Everyone reads the cards, so they are made only from what everyone may see. Daily reminders and plans are added by a parent through their own Claude, with `save_daily_reminder` and `save_plan`. A reminder can be kept between the parents.
 
 The daily question goes to each person once a day, or once a week for a parent who gets the weekly summary. It appears in the app and never as a notification. While someone is talking, the screen suggests a few things they could mention.
 
@@ -65,11 +69,11 @@ The menu also has ideas for each age, and the milestones from the Centers for Di
 
 ## Email
 
-The app can read a few kinds of email for a parent: notes from daycare, and receipts that show what was bought. It is off until you set `MAIL_ACCOUNT`, and it needs the `gog` command signed in to that account. `mail.js` lists the only senders it asks for, and it opens each message in read-only mode. It checks once a day, at about 3 AM, and saves dates, notes about the children and the food and children's things that were bought. It leaves out medicine and personal purchases. The sign-in itself may allow more than the program uses, so keep the computer safe.
+The app can read a few kinds of email for a parent: notes from daycare, receipts that show what was bought, and notices from the library about books that are due. For the library, set `MAIL_LIBRARY` to the address its notices come from. It is off until you set `MAIL_ACCOUNT`, and it needs the `gog` command signed in to that account. `mail.js` lists the only senders it asks for, and it opens each message in read-only mode. It checks once a day, at about 3 AM, and saves dates, notes about the children and the food and children's things that were bought. It leaves out medicine and personal purchases. The sign-in itself may allow more than the program uses, so keep the computer safe.
 
 ## Pets
 
-A parent can add a pet by asking their own Claude. The pet gets its own page with its details, weights, and the dates its vaccines, tests and exams were last done and are next due. After that, anyone can say that something was done. Facts can be marked for parents only. A parent can also ask Claude to change the color of a child's or pet's page.
+A parent can add a pet by asking their own Claude. The pet gets its own page with its details, weights, and the dates its vaccines, tests and exams were last done and are next due. After that, anyone can say that something was done. A job that comes around every few months, such as making a batch of food, goes to the top of the page when it is due and sets its own next date. Facts can be marked for parents only. A parent can also ask Claude to change the color of a child's or pet's page.
 
 ## What it needs
 

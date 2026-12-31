@@ -220,7 +220,7 @@ test('each person gets their own reminder, once a day, on their own phone', asyn
   await f.end();
 });
 
-const sorted = (x) => ({ entries: [], corrects: [], shopping: [], shopping_changes: [], measurements: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], milestones: [], pet_care: [], focus: [], ordered: [], reminder: null, asks: null, question: null, ...x });
+const sorted = (x) => ({ entries: [], corrects: [], shopping: [], shopping_changes: [], measurements: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], milestones: [], pet_care: [], focus: [], ordered: [], daily_done: [], returned: [], answers_check_in: false, reminder: null, asks: null, question: null, ...x });
 const entry = (children, topic, text, x) => ({ children, topic, text, amount: null, oz: null, stool: null, where: null, times: null, when: `${today}T00:00`, parents_only: false, ...x });
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
@@ -623,9 +623,9 @@ test('silence is not mistaken for a list of names', () => {
   for (const t of ['Maya ate.', 'Leonardo', 'Sí']) assert.ok(!onlyNames(t, names), t);
 });
 
-test("each child gets three things for the day, and a new focus rewrites them", async () => {
+test("each child gets a page for the day, and a new focus rewrites it", async () => {
   const asked = [];
-  const ask = async (q) => { asked.push(q.about); return q.shape.parse(q.about.pet ? { ...Object.fromEntries(['game', 'cuddle', 'care'].map((k) => [k, { title: 'Towel hunt', text: 'Hide a toy.' }])), know: 'Loves people.' } : { school_concern: null, day: ['07:00', null, '19:00'].map((time) => ({ time, what: 'Milk', how: '' })), remember: [1, 99], moment: { when: 'At bath time', title: 'Sing', text: 'Sing.', expert: null }, cards: q.about.kinds_allowed.map((kind) => ({ kind, title: 'Try this', text: 'Do it.', expert: null })), meals: Array.from({ length: q.about.how_many_meals }, (_, n) => ({ name: n ? 'Egg rice' : 'Soft dal', how_to_serve: 'Mash it.', ingredients: [n ? 'egg' : 'lentils'] })) }); };
+  const ask = async (q) => { asked.push(q.about); return q.shape.parse(q.about.pet ? { ...Object.fromEntries(['game', 'cuddle', 'care'].map((k) => [k, { title: 'Towel hunt', text: 'Hide a toy.' }])), know: 'Loves people.' } : { school_concern: null, skills: ['Talk', 'Wait', 'Climb'].map((title) => ({ title, how: 'Often.' })), moment: { when: 'At bath time', title: 'Sing', text: 'Sing.', expert: null }, talk: { about: ['a', 'b', 'c'], ask: ['d', 'e', 'f'], how: 'Wait.', expert: null }, cards: q.about.kinds_allowed.map((kind) => ({ kind, title: `Try ${asked.length}`, text: 'Do it.', expert: null })), meals: Array.from({ length: q.about.how_many_meals }, (_, n) => ({ name: n ? 'Egg rice' : 'Soft dal', how_to_serve: 'Mash it.', ingredients: [n ? 'egg' : 'lentils'] })) }); };
   const f = await family(calendar, undefined, { ask });
   await f.mom.call('add_measurement', { child: 'Leo', date: today, weight_lb: 20 });
   const g = f.store.find('Leo').growth.at(-1);
@@ -638,42 +638,107 @@ test("each child gets three things for the day, and a new focus rewrites them", 
   const now = new Date(); now.setHours(9);
   await writeToday({ store: f.store, ask, now });
   const s = await f.nanny.state();
-  for (const c of s.children) assert.equal(c.page.cards.length, c.months < 18 ? 2 : 3);
+  for (const c of s.children) { assert.deepEqual(c.page.cards.map((x) => x.kind), c.months < 18 ? ['play', 'play'] : ['skill', 'siblings', 'feeling', 'play', 'play']); assert.equal(!!c.page.moment, c.months < 18); assert.equal(!!c.page.talk, c.months >= 18); }
   assert.equal(s.pets[0].page.cards[0].title, 'Towel hunt');
   assert.equal(s.pets[0].page.cards.length, 3);
-  assert.ok(s.children.every((c) => c.page.day.length === 3 && c.page.remember.length <= 1));
+  assert.ok(s.children.every((c) => c.page.skills.length === 3));
   // Everyone reads these pages, so nothing private may go into them.
   assert.ok(!/SECRET/.test(JSON.stringify(asked)));
   const before = asked.length;
   await writeToday({ store: f.store, ask, now });
   assert.equal(asked.length, before);
+  // A game someone loves is kept, and stays when the page is written again that day.
+  const leo = f.store.find('Leo'), game = leo.today.cards[0].title;
+  await f.nanny.web('/love', { id: leo.id, title: game });
   f.store.find('Leo').focus = { text: 'Sharing', by: 'Mom', at: 'x' };
   await writeToday({ store: f.store, ask, now });
   assert.equal(asked.length, before + 1);
   assert.equal(asked.at(-1).family_focus, 'Sharing');
+  assert.equal(f.store.find('Leo').today.cards[0].title, game);
+  const ideas = (await f.nanny.state()).children.find((c) => c.name === 'Leo').ideas;
+  assert.deepEqual([ideas[0].title, ideas[0].loved, ideas.filter((x) => x.title === game).length], [game, true, 1]);
   await f.end();
 });
 
-test('the daily question is asked once, and the chat always answers', async () => {
+test('the daily question is asked once, and one chat holds everything', async () => {
   const f = await family();
   const person = (n) => f.store.data.people.find((p) => p.name === n);
-  const ask = async (q) => q.shape.parse(sorted({ focus: [{ child: 'Leo', text: 'Sharing.' }] }));
+  let reply = { focus: [{ child: 'Leo', text: 'Sharing.' }], answers_check_in: true };
+  const say = async (who, words, x, place = 'chat') => { reply = x; addNote(f.store, person(who), words, place); await sortNotes({ store: f.store, ask: async (q) => q.shape.parse(sorted(reply)) }); };
   assert.equal((await f.mom.state()).check_in, 'day');
-  addNote(f.store, person('Mom'), 'A good day, and I am tired.', 'day');
-  await sortNotes({ store: f.store, ask });
+  // A question on its own doesn't use up the daily question.
+  await say('Mom', 'What can we play?', { asks: 'What can we play?' });
+  assert.equal((await f.mom.state()).check_in, 'day');
+  await say('Mom', 'A good day, and I am SECRETLY tired.', { focus: [{ child: 'Leo', text: 'Sharing.' }], answers_check_in: true });
   let s = await f.mom.state();
+  const told = s.talk.find((n) => n.words.includes('SECRETLY'));
   assert.equal(s.check_in, null);
-  assert.ok(s.talk.at(-1).asking && s.talk.at(-1).chat);
+  assert.ok(told.asking && told.chat);
   assert.equal(s.children.find((c) => c.name === 'Leo').focus, 'Sharing.');
-  await f.mom.web('/tell/undo', { id: s.talk.at(-1).id });
+  // Others see what was saved, and never the words or the question.
+  const seen = JSON.stringify((await f.nanny.state()).others) + JSON.stringify((await f.dad.state()).others);
+  assert.ok(seen.includes('Sharing.') && !/SECRETLY|What can we play/.test(seen));
+  await f.mom.web('/tell/undo', { id: told.id });
   assert.equal((await f.mom.state()).children.find((c) => c.name === 'Leo').focus, undefined);
-  // A nanny's summary is only saved, but in the chat they are answered.
-  addNote(f.store, person('Rosa'), 'We went to the park.', 'day');
-  addNote(f.store, person('Rosa'), 'That did not work.', 'advice');
-  await sortNotes({ store: f.store, ask });
+  // An update is saved without a long answer. Something with nothing to save is still answered.
+  await say('Rosa', 'We went to the park.', { entries: [entry(['Leo'], 'Play', 'Went to the park.')] });
+  await say('Rosa', 'That did not work.', {});
   s = await f.nanny.state();
-  assert.deepEqual(s.talk.map((n) => n.chat).sort(), [false, true]);
-  assert.ok(!s.children.some((c) => c.focus));
+  assert.deepEqual(Object.fromEntries(s.talk.map((n) => [n.words, n.asking])), { 'We went to the park.': false, 'That did not work.': true });
+  assert.deepEqual((await f.dad.state()).others.map((x) => [x.by, x.saved[0].text]), [['Rosa', 'Went to the park.']]);
+  // What is kept between the parents stays out of the nanny's chat.
+  await say('Dad', 'x', { entries: [entry(['Leo'], 'Health', 'SECRET-HEALTH', { parents_only: true })] });
+  await f.dad.call('add_update', { children: ['Leo'], topic: 'Health', text: 'SECRET-TOO', parents_only: true });
+  assert.ok(!JSON.stringify(await f.nanny.state()).includes('SECRET'));
+  assert.ok(JSON.stringify((await f.mom.state()).others).includes('SECRET-TOO'));
+  await f.end();
+});
+
+test('daily reminders are ticked once, plans are shown, and private ones stay private', async () => {
+  const f = await family();
+  const kid = async (p) => (await p.state()).children.find((c) => c.name === 'Maya');
+  assert.ok(!(await f.nanny.tools()).some((t) => ['save_daily_reminder', 'save_plan'].includes(t)));
+  await f.mom.call('save_daily_reminder', { child: 'Maya', time: '19:00', text: 'Night milk' });
+  await f.mom.call('save_daily_reminder', { child: 'Maya', time: '08:00', text: 'SECRET-DOSE', parents_only: true });
+  const [dose, milk] = (await kid(f.dad)).daily;
+  assert.deepEqual([dose.text, milk.text], ['SECRET-DOSE', 'Night milk']);
+  assert.ok(!JSON.stringify([await f.nanny.state(), await f.nanny.call('look_up_child', { name: 'Maya' }), await f.nanny.call('look_up_child', { child: 'Maya' })]).includes('SECRET'));
+  await f.nanny.web('/daily', { id: dose.id, done: '1' });
+  assert.equal((await kid(f.dad)).daily[0].done, null);
+  await f.nanny.web('/daily', { id: milk.id, done: '1' });
+  assert.equal((await kid(f.dad)).daily[1].done.by, 'Rosa');
+  // Someone else's tick isn't taken over, and undoing a spoken one clears it.
+  addNote(f.store, f.store.data.people.find((p) => p.name === 'Dad'), 'Gave both.', 'chat');
+  await sortNotes({ store: f.store, ask: async (q) => { assert.deepEqual(q.about.daily_reminders.map((x) => x.id), [dose.id]); return q.shape.parse(sorted({ daily_done: [dose.id, milk.id] })); } });
+  assert.deepEqual((await kid(f.dad)).daily.map((x) => x.done.by), ['Dad', 'Rosa']);
+  await f.dad.web('/tell/undo', { id: (await f.dad.state()).talk.at(-1).id });
+  assert.deepEqual((await kid(f.dad)).daily.map((x) => x.done?.by), [undefined, 'Rosa']);
+  assert.ok(!(await f.mom.call('save_plan', { child: 'Maya', title: 'Teething', lead: 'Cold helps.', steps: [{ title: 'Cold cloth', text: 'Chew it.' }] })).bad);
+  assert.equal((await kid(f.nanny)).guides[0].steps[0].title, 'Cold cloth');
+  // A pet's job that comes around again sets its own next date.
+  await f.mom.call('save_pet', { name: 'Biscuit', kind: 'dog', care: [{ item: 'Food topper', next_due: today, every_months: 3 }] });
+  await f.nanny.web('/pet-care', { id: (await f.nanny.state()).pets[0].care[0].id });
+  const c = (await f.nanny.state()).pets[0].care[0], months = (Date.parse(c.next_due) - Date.parse(today)) / 864e5;
+  assert.ok(c.last === today && months >= 89 && months <= 92);
+  await f.end();
+});
+
+test('library books are listed until someone takes them back', async () => {
+  const f = await family();
+  const books = async () => (await f.nanny.state()).loans.map((x) => [x.title, x.author, x.due]);
+  f.store.addLoans([{ title: 'Baby animals', author: 'A. One', due: '2027-01-03' }, { title: 'Baby Animals', author: 'B. Two', due: '2027-01-02' }]);
+  assert.deepEqual(await books(), [['Baby Animals', 'B. Two', '2027-01-02'], ['Baby animals', 'A. One', '2027-01-03']]);
+  const [first, second] = (await f.nanny.state()).loans.map((x) => x.id);
+  await f.nanny.web('/returned', { id: first });
+  assert.equal((await books()).length, 1);
+  addNote(f.store, f.store.data.people.find((p) => p.name === 'Rosa'), 'We returned the library books.', 'chat');
+  await sortNotes({ store: f.store, ask: async (q) => q.shape.parse(sorted({ returned: q.about.library_books.map((x) => x.id) })) });
+  assert.equal((await books()).length, 0);
+  await f.nanny.web('/tell/undo', { id: (await f.nanny.state()).talk.at(-1).id });
+  assert.deepEqual((await f.nanny.state()).loans.map((x) => x.id), [second]);
+  // A renewed book gets its new date instead of a second entry.
+  f.store.addLoans([{ title: 'Baby animals /', author: 'A. One', due: '2027-01-24' }]);
+  assert.deepEqual(await books(), [['Baby animals', 'A. One', '2027-01-24']]);
   await f.end();
 });
 
@@ -684,7 +749,7 @@ test('only the listed senders are read, and each email once', async () => {
     if (a[2] === 'search') { queries.push(a[3]); return { messages: a[3].includes('tadpoles') ? [{ id: 'm1', subject: 'Incident for Leo - 3:35 PM' }, { id: 'm2' }, { id: 'm3', subject: 'Leo at Oak Preschool - 9:58 AM' }] : [] }; }
     return { headers: { from: a[2] === 'm1' ? 'School <updates@tadpoles.com>' : '"updates@tadpoles.com" <bad@example.com>', subject: 'Note', date: 'x' }, body: '<p>Leo shared.</p>' };
   };
-  const ask = async (q) => { seen.push(...q.about.emails.map((e) => e.id)); return q.shape.parse({ school: [{ child: 'Leo', text: 'Shared a toy.', when: `${today}T00:00` }], coming_up: [], to_buy: [], bought: [], now_ordered: [] }); };
+  const ask = async (q) => { seen.push(...q.about.emails.map((e) => e.id)); return q.shape.parse({ school: [{ child: 'Leo', text: 'Shared a toy.', when: `${today}T00:00` }], coming_up: [], to_buy: [], bought: [], library_books: [], now_ordered: [] }); };
   const now = new Date().setHours(9, 0, 0, 0);
   await readMail({ store: f.store, ask, read, account: '', now: new Date(now) });
   assert.equal(queries.length, 0);

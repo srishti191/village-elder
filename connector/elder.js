@@ -59,6 +59,7 @@ export function familyNotes(person, children, question, folder = NOTES) {
   return [
     ...(named.length ? named : children.filter((c) => !c.kind)).flatMap((c) => read(join(folder, safe(c.name))).map((d) => ({ ...d, file: `${c.name}: ${d.file}` }))),
     ...read(join(folder, 'library')),
+    ...read(folder).filter((d) => d.file === 'family-meals.md'),
     ...read(join(folder, 'parents')).filter((d) => d.file === `${safe(person.name)}.md`),
   ];
 }
@@ -95,7 +96,7 @@ async function answer({ store, ask, note }) {
         question: note.asks, this_answers_our_check_in: !!note.check_in, their_words: note.text, conversation_so_far: talk(store, person, note), who: `${person.name}, ${person.role}`, answer_in: person.language || 'English',
         now: `${localTime()}, ${new Date().toLocaleDateString('en-US', { weekday: 'long' })}`,
         children: store.data.children.map((c) => ({
-          name: c.name, age: ageText(c.birth_date), allergies: c.allergies, instructions: (c.care || []).map((x) => x.text), busy_times: c.busy,
+          name: c.name, age: ageText(c.birth_date), allergies: c.allergies, instructions: (c.care || []).map((x) => x.text), busy_times: c.busy, every_day: store.dailyFor(person, c).map((x) => ({ time: x.time, text: x.text, done_today: x.done?.date === today ? `by ${x.done.by}` : 'no', days_done: (x.days || []).slice(-14) })), plans: c.guides,
           growth: (c.growth || []).toSorted((a, b) => a.date.localeCompare(b.date)).slice(-6).map(({ date, weight_lb, height_in }) => ({ date, weight_lb, height_in })),
           health: person.role === 'parent' ? c.tests : summaries(c), plan: c.plan,
           // Leave out what nobody has marked, so it can't be mistaken for something the child can't do.
@@ -107,8 +108,9 @@ async function answer({ store, ask, note }) {
         pets: (store.data.pets || []).map((p) => ({ name: p.name, kind: p.kind, breed: p.breed, born: p.birth_date, weights: (p.growth || []).toSorted((a, b) => a.date.localeCompare(b.date)).slice(-4).map(({ date, weight_lb }) => ({ date, weight_lb })), facts: p.facts.filter((f) => person.role === 'parent' || !f.parents_only), care: p.care, updates: store.updatesFor(person, p.id).filter((u) => u.when >= since).map(({ when, topic, text, by }) => ({ when, topic, text, by })) })),
         coming_up: store.comingUp(person, today).map(({ child_ids, what, start, arrive_by, where }) => ({ children: who(child_ids), what, start, arrive_by, where })),
         story_times: store.data.story_times?.events.map(({ title, library, start, ages }) => ({ title, library, start, ages })),
-        pages_for_today: [...store.data.children, ...(store.data.pets || [])].filter((c) => c.today).map((c) => ({ name: c.name, family_focus: c.focus?.text, cards: c.today.cards, meals: c.today.meals })),
+        pages_for_today: [...store.data.children, ...(store.data.pets || [])].filter((c) => c.today).map((c) => ({ name: c.name, family_focus: c.focus?.text, cards: c.today.cards, meals: c.today.meals, skills: c.today.skills })),
         ...(person.role === 'parent' ? { bought_lately: (store.data.bought || []).slice(-10) } : {}),
+        library_books_to_return: store.loans().map(({ title, due }) => ({ title, due })),
         shopping_list: store.shopping().needed.map(({ item, list }) => ({ item, list })),
         experts: EXPERTS.map(({ name, who, helps_with, site, leads }) => ({ name, who, helps_with, site, leads })),
         book_passages: NOTES ? findPassages(join(NOTES, 'library'), `${note.asks} ${note.text}`, 8, /\b(eat|food|meal|lunch|dinner|sleep|nap|poop|potty|pee|toilet|dog)/i.test(note.asks) ? undefined : EXPERTS.find((e) => e.leads)?.book) : [],

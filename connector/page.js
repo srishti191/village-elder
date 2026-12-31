@@ -40,7 +40,7 @@ export const signedOutPage = (wrong) => shell('Village Elder', `<main class="wra
 const APP_CSS = readFileSync(new URL('./ui.css', import.meta.url), 'utf8');
 // The app itself. ui.js fills it in and keeps it up to date.
 export const appPage = () => shell('Village Elder', `<style>${APP_CSS}</style><header class="top"><div class="wrap" id="head"></div></header><p id="old" role="status"></p><main class="wrap" id="view"></main>
-<div id="sheet" role="status"></div><div id="dock"><div id="live"><span id="status" role="status"></span><button id="cancel" type="button" hidden></button></div><nav id="tabs"><span id="left"></span><button id="mic" type="button" aria-label="Tap and talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><span id="right"></span></nav></div><script src="/ui.js"></script>`);
+<div id="sheet" role="status"></div><div id="calm" role="dialog" aria-modal="true" hidden></div><div id="dock"><div id="live"><span id="status" role="status"></span><button id="cancel" type="button" hidden></button></div><nav id="tabs"><span id="left"></span><button id="mic" type="button" aria-label="Tap and talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><span id="right"></span></nav></div><script src="/ui.js"></script>`);
 
 export function weeklyPage(person) {
   const p = person.weekly_page;

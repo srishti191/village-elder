@@ -147,6 +147,36 @@ export function buildServer({ store, person, pageUrl, get }) {
       return say(`Saved.${others.length ? ` Other ${topic} instructions: ${others.map((x) => `"${x.text}" (${x.by}, id ${x.id})`).join(' ')} If any of these conflict, tell the parent and ask what they both want.` : ''}`);
     });
 
+  if (parent) tool('save_daily_reminder', 'Save a daily reminder', "Add something to do for a child every day at the top of their page, such as a drink that must not be forgotten. Anyone who can see it can tick it off for the day. Set parents_only for anything the family keeps between the parents. To change or remove one, give its id from look_up_child.",
+    { child, time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), text: z.string().trim().max(200), parents_only: z.boolean().default(false), replaces: z.string().optional(), remove: z.boolean().optional() },
+    { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+    async ({ child: name, time, text, parents_only, replaces, remove }) => {
+      const c = store.find(name);
+      if (!c) return missing(name);
+      if (replaces && !c.daily?.some((x) => x.id === replaces)) return refuse('That reminder does not exist.');
+      if (remove && !replaces) return refuse('Say which reminder to remove.');
+      c.daily = (c.daily || []).filter((x) => x.id !== replaces);
+      if (!remove) c.daily.push({ id: newId(), time, text, parents_only, by: person.name });
+      store.save();
+      return say(`Saved. ${parents_only ? 'Only parents see it.' : 'Everyone with access sees it.'}`);
+    });
+
+  if (parent) tool('save_plan', 'Save a step-by-step plan', "Put a plan on a child's page, such as moving from formula to food, or what helps with teething. Everyone with access sees it. Give a step a start date if it has one, and the page shows the step for today. Base anything about health or feeding on current pediatric guidance and give the pages. A plan with the same title is replaced.",
+    { child, title: short, lead: z.string().trim().min(1).max(400).describe('The one thing to know, in a sentence or two'), steps: z.array(z.object({ title: short, text: long, from: date.optional() })).min(1).max(12), sources: z.array(z.object({ title: short, url: z.string().regex(/^https:\/\/\S+$/).max(400) })).max(6).default([]), remove: z.boolean().optional() },
+    { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    async ({ child: name, title, lead, steps, sources, remove }) => {
+      const c = store.find(name);
+      if (!c) return missing(name);
+      c.guides = (c.guides || []).filter((x) => x.title.toLowerCase() !== title.toLowerCase());
+      if (!remove) c.guides.push({ id: newId(), title, lead, steps, sources, by: person.name });
+      store.save();
+      return say('Saved.');
+    });
+
+  tool('library_books', 'Library books', 'List the library books the family has to take back. Give ids to mark those as returned.',
+    { returned: z.array(z.string()).max(80).default([]) }, { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async ({ returned }) => { store.markReturned(person, returned); return say(store.loans()); });
+
   if (parent) tool('set_busy_times', 'Set nap and busy times', 'Save the times each day when a child cannot go out, such as naps and school. This replaces the earlier list. Story times that clash are left out.',
     { child, times: z.array(z.object({ from: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), to: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), what: short, weekdays_only: z.boolean() })).max(10) },
     { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
@@ -203,7 +233,7 @@ export function buildServer({ store, person, pageUrl, get }) {
       from.setDate(from.getDate() - days + 1);
       const updates = store.updatesFor(person, c.id).filter((u) => u.when >= localDate(from) || u.topic === 'Likes and dislikes').slice(0, 300)
         .map(({ id, when, topic, text, by, amount, oz, stool, where, times, parents_only }) => ({ id, when, topic, text, amount, oz, stool, where, times, by, ...(parents_only ? { parents_only } : {}) }));
-      return say({ now: localTime(), name: c.name, age: ageText(c.birth_date), birth_date: c.birth_date, allergies: c.allergies, growth: c.growth || [], care_guide: c.care || [], busy_times: c.busy || [], milestones: milestonesFor(c), test_results: parent ? c.tests || [] : summaries(c), coming_up: store.comingUp(person, localDate()).filter((x) => x.child_ids.includes(c.id)), updates, current_plan: c.plan, page: pageUrl(c) });
+      return say({ now: localTime(), name: c.name, age: ageText(c.birth_date), birth_date: c.birth_date, allergies: c.allergies, growth: c.growth || [], care_guide: c.care || [], every_day: store.dailyFor(person, c), plans: c.guides || [], busy_times: c.busy || [], milestones: milestonesFor(c), test_results: parent ? c.tests || [] : summaries(c), coming_up: store.comingUp(person, localDate()).filter((x) => x.child_ids.includes(c.id)), updates, current_plan: c.plan, page: pageUrl(c) });
     });
 
   if (parent) tool('set_color', 'Set a color', "Choose the color of a child's or pet's section in the app.",
@@ -217,7 +247,7 @@ export function buildServer({ store, person, pageUrl, get }) {
     });
 
   if (parent) tool('save_pet', 'Save a pet', 'Add a pet or change its details. The facts and care lists replace the earlier ones when given, so read them first with look_up_pet.',
-    { name: child, kind: short.describe('Such as dog'), breed: short.optional(), birth_date: date.optional(), facts: z.array(z.object({ label: short, text: long, parents_only: z.boolean().default(false) })).max(30).optional(), care: z.array(z.object({ item: short.describe('Such as "Rabies vaccine"'), last: date.optional(), next_due: date.optional(), note: z.string().max(300).optional() })).max(40).optional() },
+    { name: child, kind: short.describe('Such as dog'), breed: short.optional(), birth_date: date.optional(), facts: z.array(z.object({ label: short, text: long, parents_only: z.boolean().default(false) })).max(30).optional(), care: z.array(z.object({ item: short.describe('Such as "Rabies vaccine"'), last: date.optional(), next_due: date.optional(), note: z.string().max(300).optional(), every_months: z.number().int().min(1).max(36).optional().describe('For a job that comes around again, such as a batch of food every 3 months') })).max(40).optional() },
     { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     async ({ name, facts, care, ...rest }) => {
       if (store.find(name)) return refuse('A child already has that name.');

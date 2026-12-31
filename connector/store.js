@@ -56,6 +56,8 @@ export function openStore(file) {
       const same = (pet.care ||= []).find((x) => x.item.toLowerCase() === item.toLowerCase());
       const before = same ? { ...same } : null;
       const now = { ...(same || { id: newId(), item }), last: done_on, by: person.name };
+      // A job that comes around every few months sets its own next date.
+      if (!next_due && now.every_months) { const d = new Date(`${done_on}T12:00Z`), day = d.getUTCDate(); d.setUTCMonth(d.getUTCMonth() + now.every_months); if (d.getUTCDate() !== day) d.setUTCDate(0); next_due = d.toISOString().slice(0, 10); }
       if (next_due) now.next_due = next_due; else delete now.next_due;
       if (same) { for (const k of Object.keys(same)) delete same[k]; Object.assign(same, now); } else pet.care.push(now);
       store.save();
@@ -129,6 +131,47 @@ export function openStore(file) {
       const x = store.shopping().needed.find((y) => y.id === id);
       if (!x) return false;
       data.shopping = data.shopping.filter((y) => y !== x);
+      store.save();
+      return true;
+    },
+    // Things done every day, such as a drink that must not be forgotten. A tick lasts for the day,
+    // and shows who did it, so that nobody does it twice.
+    dailyFor: (person, c) => (c.daily || []).filter((x) => person.role === 'parent' || !x.parents_only).sort((a, b) => a.time.localeCompare(b.time)),
+    markDaily(person, id, today, done) {
+      const x = data.children.flatMap((c) => store.dailyFor(person, c)).find((y) => y.id === id);
+      if (!x || (done && x.done?.date === today)) return false;
+      // The days are kept, so that anyone looking for a pattern can see which were missed.
+      x.days = (x.days || []).filter((d) => d !== today);
+      if (done) { x.done = { date: today, by: person.name, at: new Date().toISOString() }; x.days = [...x.days, today].slice(-90); } else delete x.done;
+      store.save();
+      return true;
+    },
+    // Library books to take back. Two books can share a title, so the author counts too.
+    loans: () => (data.loans || []).filter((x) => !x.returned_at).sort((a, b) => a.due.localeCompare(b.due)),
+    addLoans(list) {
+      const key = (x) => `${x.title}|${x.author}`.toLowerCase().replace(/[^a-z0-9|]/g, '');
+      for (const x of list) {
+        const same = (data.loans ||= []).find((y) => key(y) === key(x));
+        // If the library writes about a book again, it hasn't been checked in there.
+        if (same) { same.due = x.due; delete same.returned_at; delete same.returned_by; } else data.loans.push({ id: newId(), title: x.title, author: x.author, due: x.due });
+      }
+      const old = new Date(Date.now() - 60 * 864e5).toISOString();
+      data.loans = (data.loans || []).filter((x) => !(x.returned_at < old));
+      store.save();
+    },
+    markReturned(person, ids, back = true) {
+      const found = (data.loans || []).filter((x) => ids.includes(x.id) && !!x.returned_at !== back);
+      for (const x of found) if (back) Object.assign(x, { returned_at: new Date().toISOString(), returned_by: person.name }); else { delete x.returned_at; delete x.returned_by; }
+      if (found.length) store.save();
+      return found.map((x) => x.id);
+    },
+    // Games that someone loved are kept for good, and come back now and then.
+    love(childId, title) {
+      const c = [...data.children, ...(data.pets || [])].find((x) => x.id === childId);
+      if (!c) return false;
+      const had = (c.loved || []).some((x) => x.title === title);
+      const x = [...(c.today?.cards || []), ...(c.today?.moment ? [c.today.moment] : []), ...(c.ideas || [])].find((y) => y.title === title);
+      if (had) c.loved = c.loved.filter((y) => y.title !== title); else if (x) (c.loved ||= []).unshift({ title: x.title, text: x.text }); else return false;
       store.save();
       return true;
     },

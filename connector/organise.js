@@ -61,8 +61,17 @@ Ordered
 Reminder
 - Only when the speaker asks to change their own daily reminder. Give the time as HH:MM on a 24-hour clock. Give days, with Sunday as 0, only if they named days.
 
+Daily reminders
+- If someone says they gave or did something that is in daily_reminders, always put its id in daily_done, whatever time of day it is. Match by what was given, such as the name of the medicine. The tick is the record, so don't make an entry for it as well.
+
+Library books
+- If someone says that they took library books back, put the ids in returned. "The library books" means every one on the list.
+
+Check-in
+- answers_check_in is true if our_check_in_question is given and the note says how the day went, how the children are or how the speaker is feeling. A question or a single errand doesn't count.
+
 Asks
-- If the speaker asks for information or ideas, such as "what did Leo eat today?" or "what should we have for dinner?", write their question here in full. Also use it when they describe a problem and plainly want help, such as "he won't sit on the toilet, what now?", and when they follow up on the conversation so far. Otherwise null. A note can both tell and ask.
+- If the speaker asks for information or ideas, such as "what did Leo eat today?" or "what should we have for dinner?", write their question here in full. Also use it when they describe a problem and plainly want help, such as "he won't sit on the toilet, what now?", when they follow up on the conversation so far, and when a parent or nanny says how they themselves are feeling, such as "I'm worn out", because someone should answer them. Otherwise null. A note can both tell and ask.
 
 Leave out small talk, private matters about adults, how the speaker is feeling, addresses, passwords and ID numbers.
 
@@ -90,16 +99,18 @@ function shapeFor(store) {
     shopping_changes: z.array(z.object({ id: z.string(), item: text(120).nullable(), details: z.string().max(120).nullable(), list: z.enum(LISTS).nullable(), urgent: z.boolean().nullable(), remove: z.boolean() })).max(20),
     ordered: z.array(z.string()).max(50),
     reminder: z.object({ time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), days: z.array(z.number().int().min(0).max(6)).max(7).nullable() }).nullable(),
+    daily_done: z.array(z.string()).max(20),
+    returned: z.array(z.string()).max(80),
+    answers_check_in: z.boolean(),
     asks: z.string().max(600).nullable(),
     question: z.string().max(300).nullable(),
   });
 }
 
 // Keep the words first and sort them afterwards, so a failure never loses them.
-// "In advice" means they were in the chat, so whatever they say gets a reply.
+// "In chat" means they were in the chat, so they are never left without a reply.
 export function addNote(store, person, words, place) {
-  const check_in = place === 'day' && checkInDue(store, person);
-  const note = { id: newId(), by_id: person.id, at: new Date().toISOString(), text: words.trim().slice(0, 20_000), status: 'waiting', tries: 0, ...(check_in ? { check_in } : {}), ...(place === 'advice' ? { advice: true } : {}), ...(place === 'shopping' ? { shopping: true } : {}) };
+  const note = { id: newId(), by_id: person.id, at: new Date().toISOString(), text: words.trim().slice(0, 20_000), status: 'waiting', tries: 0, ...(place === 'chat' ? { chat: true } : {}), ...(place === 'shopping' ? { shopping: true } : {}) };
   (store.data.notes ||= []).push(note);
   store.save();
   return note;
@@ -118,7 +129,7 @@ export function checkInDue(store, person, now = new Date()) {
 function apply(store, person, note, sorted) {
   const now = localTime();
   const oldest = localTime(new Date(Date.now() - 8 * 864e5));
-  const made = { updates: [], shopping: [], growth: [], topics: [], corrected: [], care: [], ordered: [], coming: [], cancelled: [], milestones: [], pets: [], focus: [], changed: [] };
+  const made = { updates: [], shopping: [], growth: [], topics: [], corrected: [], care: [], ordered: [], coming: [], cancelled: [], milestones: [], pets: [], focus: [], changed: [], daily: [], returned: [] };
   for (const id of sorted.corrects) {
     const old = store.data.updates.find((u) => u.id === id && u.by_id === person.id);
     if (old && store.removeUpdate(person, id)) made.corrected.push(old);
@@ -172,6 +183,8 @@ function apply(store, person, note, sorted) {
   const waiting = store.shopping().needed.map((x) => x.id);
   made.ordered = [...new Set(sorted.ordered)].filter((id) => waiting.includes(id));
   if (made.ordered.length) store.markOrdered(person, made.ordered);
+  made.daily = [...new Set(sorted.daily_done)].filter((id) => store.markDaily(person, id, now.slice(0, 10), true));
+  made.returned = store.markReturned(person, sorted.returned);
   if (sorted.reminder) {
     const p = store.data.people.find((x) => x.id === person.id);
     const before = p.reminder || defaultReminder(p);
@@ -179,7 +192,9 @@ function apply(store, person, note, sorted) {
     p.reminder = { time: sorted.reminder.time, days: sorted.reminder.days?.length ? [...new Set(sorted.reminder.days)] : before.days.length ? before.days : [0, 1, 2, 3, 4, 5, 6] };
     delete p.reminded_on;
   }
-  Object.assign(note, { status: 'done', made, question: sorted.question || undefined, asks: sorted.asks || (note.advice || (note.check_in && person.role === 'parent') ? note.text : undefined) });
+  if (note.chat && sorted.answers_check_in && checkInDue(store, person)) note.check_in = checkInEvery(person);
+  const nothing = !sorted.question && !sorted.reminder && !Object.values(made).some((x) => x?.length);
+  Object.assign(note, { status: 'done', made, question: sorted.question || undefined, asks: sorted.asks || ((note.chat && nothing) || (note.check_in && person.role === 'parent') ? note.text : undefined) });
   delete note.next_try;
   store.save();
 }
@@ -188,7 +203,7 @@ export function undoNote(store, person, id) {
   const note = notesFor(store, person).find((n) => n.id === id && n.status === 'done');
   if (!note) return false;
   const d = store.data;
-  const { updates, shopping, growth, topics, corrected, care = [], ordered = [], coming = [], cancelled = [], milestones = [], pets = [], focus = [], changed = [], reminder } = note.made;
+  const { updates, shopping, growth, topics, corrected, care = [], ordered = [], coming = [], cancelled = [], milestones = [], pets = [], focus = [], changed = [], daily = [], returned = [], reminder } = note.made;
   d.updates = [...d.updates.filter((u) => !(updates.includes(u.id) && u.by_id === person.id)), ...corrected];
   d.shopping = (d.shopping || []).filter((x) => x.ordered_at || !shopping.includes(x.id));
   for (const { before, removed } of changed.toReversed()) {
@@ -213,6 +228,8 @@ export function undoNote(store, person, id) {
     const p = d.people.find((x) => x.id === person.id);
     if (reminder) p.reminder = reminder; else delete p.reminder;
   }
+  for (const id of daily) store.markDaily(person, id, localTime().slice(0, 10), false);
+  store.markReturned(person, returned, false);
   store.removeTopics(person, topics);
   Object.assign(note, { status: 'undone', made: undefined, question: undefined });
   store.save();
@@ -248,6 +265,9 @@ export async function sortNotes({ store, ask, now = () => Date.now() }) {
           conversation_so_far: talk(store, person, note).slice(-3),
           already_recorded: [...new Set([...kids, ...(store.data.pets || [])].flatMap((c) => store.updatesFor(person, c.id)))].filter((u) => u.when >= recent).map((u) => ({ id: u.id, children: u.child_ids.map((id) => store.named(id)), topic: u.topic, text: u.text, amount: u.amount, when: u.when, by: u.by_id === person.id ? 'the speaker' : u.by })),
           already_coming_up: store.comingUp(person, localTime().slice(0, 10)).map(({ id, child_ids, what, start, arrive_by, where }) => ({ id, children: child_ids.map((c) => store.named(c)), what, start, arrive_by, where })),
+          ...(note.chat && checkInDue(store, person) ? { our_check_in_question: 'How were the kids, and how are you feeling?' } : {}),
+          daily_reminders: kids.flatMap((c) => store.dailyFor(person, c).filter((x) => x.done?.date !== localTime().slice(0, 10)).map((x) => ({ id: x.id, child: c.name, text: x.text }))),
+          library_books: store.loans().map(({ id, title, author }) => ({ id, title, author })),
           ...(note.shopping ? { on_the_shopping_page: true } : {}),
           shopping_list: store.shopping().needed.map(({ id, item, details, list }) => ({ id, item, details, list })),
           ...(earlier?.question ? { earlier_note: earlier.text, our_question: earlier.question } : {}),

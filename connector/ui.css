@@ -41,11 +41,18 @@ details{border:0}summary{padding:12px 0;min-height:44px;cursor:pointer;color:var
 /* Each child's page: three things first, and the rest folded away. */
 .page{max-width:680px;margin:0 auto;padding-top:16px}.card{padding:15px 20px 16px;margin-bottom:12px}.card h2{font-size:24px;line-height:1.2;margin:3px 0 4px}.card p{margin:0;font-size:17px;line-height:1.4}.card .by{background:none;padding:0;font-weight:500;margin-top:6px}.card .lab{margin:0;font-size:12px;color:var(--kid)}.card .m{font-size:15px}.focus,.next{margin:0 4px 14px}.ask{background:var(--soft);border-color:transparent}.ask h2{font-size:26px;line-height:1.25}
 .more details{border-top:1px solid var(--line)}.more h2+details,.more details:first-child{border-top:0}.more details[open]{padding-bottom:12px}
-#parts{display:flex;gap:6px;max-width:420px;margin:0 auto;padding:4px;background:var(--bg);border-radius:99px}#parts button{flex:1;min-height:46px;border-radius:99px;font-size:17px;color:var(--muted)}#parts [aria-selected=true]{background:var(--card);color:var(--ink);font-weight:700;box-shadow:0 1px 4px #2d2a2622}
 .hints{list-style:none;margin:6px 0 0;padding:0}.hints li{border:0;padding:6px 0;font-size:17px}
 /* The menu, and the pages it opens. */
-#burger{flex:none;width:48px;height:48px;border-radius:50%;background:var(--card);border:1px solid var(--line)}#burger svg{width:24px;height:24px;margin:auto;fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.who #parts{flex:1;margin:0}
+#burger{flex:none;width:48px;height:48px;border-radius:50%;background:var(--card);border:1px solid var(--line)}#burger svg{width:24px;height:24px;margin:auto;fill:none;stroke:var(--ink);stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .line{display:flex;justify-content:space-between;align-items:center;width:100%;min-height:50px;text-align:left;font-size:17px;border-top:1px solid var(--line);border-radius:0;color:var(--fg);text-decoration:none}.line::after{content:"›";color:var(--muted);font-size:22px;order:2}.line .m{margin-left:auto;padding-right:10px}.box h2+.line{border-top:0}.face.small{width:34px;height:34px;font-size:17px}
 .on #sheet{bottom:calc(192px + env(safe-area-inset-bottom))}
 .plan{list-style:none;margin:0;padding:0}.plan li{display:grid;grid-template-columns:74px 1fr;gap:10px;line-height:1.4}.plan .at{color:var(--kid);font-weight:600;font-size:15px;padding-top:1px}.row .x{margin:-2px -12px 0 0}
 .nowrap{flex:none;white-space:nowrap}
+
+.card .row{gap:8px}.heart{flex:none;width:44px;height:44px;margin:-6px -10px 0 0}.heart svg{width:24px;height:24px;margin:auto;fill:none;stroke:var(--muted);stroke-width:1.7}.heart.on svg{fill:var(--kid);stroke:var(--kid)}
+.card .pill{margin-top:12px}.card details{margin-top:6px}.card h2{font-size:22px}.other{background:none}.it.other li{padding:6px 0;font-size:15px}.talk .ask{margin-top:18px;scroll-margin-bottom:190px}.talk .ask h2{font-size:22px}
+/* One minute to calm down, over everything else. */
+#calmer{flex:none;min-height:48px;padding:0 15px;border-radius:99px;background:var(--card);border:1px solid var(--line);font-size:15px;color:var(--ink);font-weight:600}.who{gap:10px}
+#calm{position:fixed;inset:0;z-index:9;background:var(--bg);overflow:auto;display:grid;place-items:center;padding:24px;text-align:center}#calm[hidden]{display:none}#calm>div{width:min(460px,100%)}#calm .x{position:fixed;top:calc(12px + env(safe-area-inset-top));right:16px;margin:0;font-size:30px;width:52px;height:52px}
+#calmtext p{font:500 26px/1.35 var(--serif);min-height:2.7em;margin:14px 0}#calmtext .m{font:400 15px/1.45 system-ui;min-height:0}#calm ul{text-align:left;font-size:18px;margin:10px 0 18px}#calm li{padding:9px 0}#calm .pill{min-height:48px;margin:0 4px 10px}
+.circle{width:190px;height:190px;margin:0 auto 26px;border-radius:50%;background:var(--olives);border:2px solid var(--olive);transform:scale(.6)}.breathing .circle{animation:b 10s ease-in-out infinite}.end .circle{display:none}@keyframes b{0%,100%{transform:scale(.6)}40%{transform:scale(1)}}.calming{overflow:hidden}@media(prefers-reduced-motion:reduce){.breathing .circle{animation:none}}

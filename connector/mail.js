@@ -1,5 +1,5 @@
 // Once a day, reads a few kinds of email for the family: notes from daycare, and
-// receipts for groceries. It can only read, and only ever asks for the senders listed here.
+// receipts for groceries, and library notices. It can only read, and only ever asks for the senders listed here.
 // It is off until a family sets MAIL_ACCOUNT. It uses the gog command.
 import { execFile } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -14,6 +14,8 @@ export const SENDERS = {
   // Most of these only carry a photo. Their subject is a place and a time, so they aren't opened.
   daycare: { from: 'updates@tadpoles.com', query: '', days: 4, skip: /^.+ at .+ - \d{1,2}:\d\d [AP]M$/ },
   costco: { from: 'no-reply@costco.com', query: 'subject:receipt', days: 30, shop: 'Costco' },
+  // Each library has its own address, so a family sets the one that its due notices come from.
+  ...(process.env.MAIL_LIBRARY ? { library: { from: process.env.MAIL_LIBRARY.toLowerCase(), query: '-subject:receipt', days: 21 } } : {}),
 };
 const ACCOUNT = process.env.MAIL_ACCOUNT || '';
 
@@ -45,6 +47,7 @@ const RULES = `You read emails for a family with young children and keep only wh
 - coming_up: from daycare emails only. Events with a date still to come that the family is invited to or must prepare for, such as a closure, a party or a workshop. Say in "what" if something must be worn or signed. Leave out anything in already_coming_up, even if it is worded differently.
 - to_buy: from daycare emails only. Things the family is asked to buy or bring that they may not have. The list is groceries for food and baby for anything else.
 - bought: from shop emails only. One for each email, with its id. food lists the food and drinks. for_children lists things for babies and children, such as diapers and wipes. Use short, plain names with sizes left out. Leave out medicine, supplements and anything personal to an adult.
+- library_books: from library emails only. Every book or other item listed, with its title and author as written but tidied, without slashes or stray marks, and due as YYYY-MM-DD. If it was renewed, give the new date. Two items can have the same title, so list each one. Leave out anything on hold.
 - now_ordered: ids from the shopping list that one of the shop emails clearly shows were bought. If unsure, leave it out.
 - Use empty lists when there is nothing.`;
 const words = (n) => z.string().trim().min(1).max(n);
@@ -55,7 +58,9 @@ export async function readMail({ store, ask, read, account = ACCOUNT, now = new 
   if (!account || +now < next) return;
   store.load();
   const date = localTime(now).slice(0, 10);
-  if (now.getHours() < 3 || store.data.mail_on === date || !store.data.children.length) return;
+  // If a kind of email is added during the day, that day's mail is read once more.
+  const done_for = `${date} ${Object.keys(SENDERS).join('+')}`;
+  if (now.getHours() < 3 || store.data.mail_on === done_for || !store.data.children.length) return;
   next = +now + 30 * 60_000; // If this try fails, wait before the next.
   const mail = await fetchMail(store.data.mail_seen || [], read);
   const use = mail.filter((m) => m.right).slice(0, 25);
@@ -67,6 +72,7 @@ export async function readMail({ store, ask, read, account = ACCOUNT, now = new 
       coming_up: z.array(z.object({ children: z.array(z.enum(names)).min(1), what: words(120), start: z.string().describe('YYYY-MM-DDTHH:MM'), where: z.string().max(200) })).max(10),
       to_buy: z.array(z.object({ item: words(120), details: z.string().max(120), list: z.enum(LISTS) })).max(10),
       bought: z.array(z.object({ id: z.string(), food: z.array(words(80)).max(80), for_children: z.array(words(80)).max(40) })).max(25),
+      library_books: z.array(z.object({ title: words(160), author: z.string().trim().max(120), due: z.string().regex(/^\d{4}-\d\d-\d\d$/) })).max(80),
       now_ordered: z.array(z.string()).max(50),
     }), about: {
       now: today, children: store.data.children.map((c) => ({ name: c.name, age: ageText(c.birth_date), goes_to_daycare: (c.busy || []).some((b) => /school|day ?care/i.test(b.what) && b.to >= '12:00') })),
@@ -80,12 +86,13 @@ export async function readMail({ store, ask, read, account = ACCOUNT, now = new 
     for (const x of got.coming_up) if (real(x.start) && x.start > today) store.addComingUp(by, { child_ids: [...new Set(x.children)].map((n) => store.find(n).id), what: x.what, start: x.start, where: x.where });
     for (const x of got.to_buy) store.addShopping(by, x);
     for (const x of got.bought) { const m = use.find((y) => y.id === x.id && SENDERS[y.kind].shop); if (m && x.food.length + x.for_children.length) (store.data.bought ||= []).push({ shop: SENDERS[m.kind].shop, date: localTime(new Date(Date.parse(m.date) || +now)).slice(0, 10), food: x.food, for_children: x.for_children }); }
+    if (use.some((m) => m.kind === 'library')) store.addLoans(got.library_books.filter((x) => real(`${x.due}T00:00`)));
     store.data.bought = (store.data.bought || []).sort((a, b) => a.date.localeCompare(b.date)).slice(-30);
     const waiting = store.shopping().needed.map((x) => x.id), done = [...new Set(got.now_ordered)].filter((id) => waiting.includes(id));
     if (done.length) store.markOrdered(by, done);
   }
   // Emails are marked as read here only once their contents are safely saved.
-  store.data.mail_on = date;
+  store.data.mail_on = done_for;
   store.data.bought = (store.data.bought || []).filter((b) => Object.values(SENDERS).some((s) => s.shop === b.shop));
   if (!mail.length) return store.save();
   const later = mail.filter((m) => m.right).slice(25).map((m) => m.id);
