@@ -4,3 +4,7 @@
 
 .DS_Store
 .env
+
+# The connector's packages, and the records it saves while running
+node_modules/
+/connector/local-data/

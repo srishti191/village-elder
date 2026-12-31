@@ -1,0 +1,140 @@
+// Keeps one family's record in one JSON file, shared by everyone who has access.
+import { createHash, randomBytes } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+
+const hash = (key) => createHash('sha256').update(key).digest('hex');
+export const newId = () => randomBytes(8).toString('hex');
+export const ROLES = ['parent', 'nanny'];
+
+// Before the first change each day, keep a copy of the record as it was. The
+// newest 30 copies stay. They are on the same computer, so they help with a
+// mistake or a damaged file, but not with a lost computer.
+function backUp(file) {
+  if (!existsSync(file)) return;
+  const folder = join(dirname(file), 'backups');
+  const now = new Date();
+  const name = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}.json`;
+  if (existsSync(join(folder, name))) return;
+  const record = JSON.parse(readFileSync(file, 'utf8')); // Never keep a damaged copy.
+  // People's raw words are deleted after a week, so they don't go into the copies.
+  if (record.notes) record.notes = record.notes.filter((n) => ['waiting', 'failed'].includes(n.status));
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  writeFileSync(join(folder, name), JSON.stringify(record, null, 1), { mode: 0o600 });
+  const copies = readdirSync(folder).filter((f) => /^\d{4}-\d\d-\d\d\.json$/.test(f)).sort();
+  for (const old of copies.slice(0, -30)) unlinkSync(join(folder, old));
+}
+
+export function openStore(file) {
+  let data = { people: [], children: [], updates: [], events: {} };
+  const store = {
+    get data() { return data; },
+    // Read the file again before each request, so a removed person loses access at once.
+    load() {
+      if (!file) return;
+      try { data = JSON.parse(readFileSync(file, 'utf8')); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    },
+    save() {
+      if (!file) return;
+      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+      backUp(file);
+      writeFileSync(`${file}.tmp`, JSON.stringify(data, null, 1), { mode: 0o600 });
+      renameSync(`${file}.tmp`, file);
+    },
+    find: (name) => data.children.find((c) => c.name.toLowerCase() === name.trim().toLowerCase()),
+    child: (id) => data.children.find((c) => c.id === id),
+    person: (key) => (key ? data.people.find((p) => p.key_hash === hash(key)) : undefined),
+    // Only a hash is kept, so a lost key can be replaced but not read back.
+    addPerson(name, role, { tests = false, weekly = false, language } = {}) {
+      if (!ROLES.includes(role)) throw new Error(`The role must be ${ROLES.join(' or ')}.`);
+      if (data.people.some((p) => p.name.toLowerCase() === name.toLowerCase())) throw new Error(`${name} already has access.`);
+      if (weekly && role !== 'parent') throw new Error('Only a parent can get the weekly summary.');
+      if (tests && role !== 'parent') throw new Error('Only a parent can be given test results.');
+      const key = randomBytes(24).toString('base64url');
+      data.people.push({ id: newId(), name, role, adds_tests: tests, ...(language ? { language } : {}), ...(weekly ? { weekly: { day: 0, time: '12:00' } } : {}), key_hash: hash(key) });
+      store.save();
+      return key;
+    },
+    removePerson(name) {
+      const before = data.people.length;
+      data.people = data.people.filter((p) => p.name.toLowerCase() !== name.toLowerCase());
+      store.save();
+      return data.people.length < before;
+    },
+    addUpdate(person, { child_ids, topic, text, when, amount, parents_only = false }) {
+      const u = { id: newId(), child_ids, topic, text, when, ...(topic === 'Food' && amount ? { amount } : {}), by: person.name, by_id: person.id, parents_only: person.role === 'parent' && parents_only };
+      data.updates.push(u);
+      store.save();
+      return u;
+    },
+    // Things to order: everything still needed, plus what was ordered in the last week.
+    shopping() {
+      const weekAgo = new Date(Date.now() - 7 * 864e5).toISOString();
+      const all = data.shopping || [];
+      return { needed: all.filter((x) => !x.ordered_at).sort((a, b) => b.urgent - a.urgent), ordered: all.filter((x) => x.ordered_at > weekAgo) };
+    },
+    addShopping(person, { item, details = '', urgent = false }) {
+      const same = store.shopping().needed.find((x) => x.item.toLowerCase() === item.toLowerCase());
+      if (same) {
+        if (details) same.details = details;
+        same.urgent ||= urgent;
+      } else (data.shopping ||= []).push({ id: newId(), item, details, urgent, by: person.name, added_at: new Date().toISOString() });
+      store.save();
+      return !same;
+    },
+    markOrdered(person, ids) {
+      const found = store.shopping().needed.filter((x) => ids.includes(x.id));
+      if (person.role !== 'parent' || found.length !== new Set(ids).size) return null;
+      for (const x of found) Object.assign(x, { ordered_at: new Date().toISOString(), ordered_by: person.name });
+      store.save();
+      return found;
+    },
+    removeShopping(person, id) {
+      const x = store.shopping().needed.find((y) => y.id === id);
+      if (!x || (person.role !== 'parent' && x.by !== person.name)) return false;
+      data.shopping = data.shopping.filter((y) => y !== x);
+      store.save();
+      return true;
+    },
+    // What one parent wants to hear about each week. Nobody else sees the list.
+    addTopics(person, texts) {
+      const p = data.people.find((x) => x.id === person.id);
+      const added = [];
+      for (const text of texts) {
+        if ((p.topics ||= []).length >= 20 || p.topics.some((t) => t.text.toLowerCase() === text.toLowerCase())) continue;
+        p.topics.push({ id: newId(), text });
+        added.push(p.topics.at(-1).id);
+      }
+      store.save();
+      return added;
+    },
+    removeTopics(person, ids) {
+      const p = data.people.find((x) => x.id === person.id);
+      p.topics = (p.topics || []).filter((t) => !ids.includes(t.id));
+      store.save();
+    },
+    updatesFor: (person, childId) => data.updates
+      .filter((u) => u.child_ids.includes(childId) && (person.role === 'parent' || !u.parents_only))
+      .sort((a, b) => b.when.localeCompare(a.when)),
+    // Something already recorded for the same child at nearly the same time.
+    nearby(person, child_ids, topic, when) {
+      const minutes = (s) => Date.parse(`${s}Z`) / 60000;
+      return data.updates.find((u) => u.topic === topic && u.child_ids.some((id) => child_ids.includes(id))
+        && (person.role === 'parent' || !u.parents_only) && Math.abs(minutes(u.when) - minutes(when)) <= 45);
+    },
+    // Changes to standing facts are kept, so it is always clear who changed what.
+    note(person, child, text) {
+      (child.history ||= []).push({ at: new Date().toISOString(), by: person.name, text });
+      store.save();
+    },
+    removeUpdate(person, id) {
+      const u = data.updates.find((x) => x.id === id);
+      if (!u || (person.role !== 'parent' && u.by_id !== person.id)) return false;
+      data.updates = data.updates.filter((x) => x !== u);
+      store.save();
+      return true;
+    },
+  };
+  store.load();
+  return store;
+}

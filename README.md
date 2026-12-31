@@ -1,0 +1,33 @@
+# Village Elder
+
+It takes a village to raise a child. Village Elder is an AI helper for the village: the parents, the nanny and anyone else a family trusts. Everyone talks to their own Claude, and every Claude shares one memory of the children.
+
+Someone says, "She ate most of her pasta, he had a fever after lunch, and we're almost out of wipes." Village Elder sorts that into the right child's record and the shopping list. Later, another parent asks how the day went and gets the answer.
+
+## What it does
+
+- **Remembers** meals, poops, illness, growth, likes, new skills and how the parents want things done.
+- **Gives each person the right access.** A nanny can add updates and see the plan, but can't see test results or notes marked for parents only.
+- **Helps with everyday questions,** using sources that the family trusts, and says when those sources disagree with medical guidance.
+- **Plans** meals, activities and library story times, and checks meals for recorded allergies and common choking hazards.
+- **Checks in** at a good time for each person, and lets them just talk.
+
+It supports a family's judgement. It isn't medical care, and its safety checks can miss things.
+
+## What is in here
+
+| Folder or file | What it holds |
+| --- | --- |
+| `CLAUDE.md` and `AGENTS.md` | How the Village Elder behaves. The two are the same, for different AI apps. |
+| `guides/` | How to do particular jobs, such as finding what matters in school emails |
+| `resources/` | Trusted sources on sleep, food, behaviour, constipation and potty training |
+| `connector/` | The program that keeps the shared memory and checks who is asking |
+| `SETUP.md` | How to set it up for your own family |
+
+## Your family's information stays yours
+
+This repository has no real child in it. When you set it up, everything about your family goes into a folder called `data/` on your own computer, which Git ignores. When someone asks Claude a question, the parts of the record needed for the answer are sent to Claude.
+
+Books, courses and guides are copyrighted, so only links and short descriptions are here. This project isn't affiliated with any of the authors or organisations it lists.
+
+To begin, open [`SETUP.md`](SETUP.md).
