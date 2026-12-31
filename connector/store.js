@@ -2,6 +2,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { milestoneText } from './milestones.js';
 
 const hash = (key) => createHash('sha256').update(key).digest('hex');
 export const newId = () => randomBytes(8).toString('hex');
@@ -43,6 +44,20 @@ export function openStore(file) {
     },
     find: (name) => data.children.find((c) => c.name.toLowerCase() === name.trim().toLowerCase()),
     child: (id) => data.children.find((c) => c.id === id),
+    // Pets share the updates, appointments and weights, but have their own simple record.
+    pet: (name) => (data.pets || []).find((p) => p.name.toLowerCase() === name.trim().toLowerCase()),
+    anyone: (name) => store.find(name) || store.pet(name),
+    named: (id) => [...data.children, ...(data.pets || [])].find((c) => c.id === id)?.name,
+    // Marks one of a pet's jobs as done, and gives back what was there before.
+    petCare(person, pet, { item, done_on, next_due }) {
+      const same = (pet.care ||= []).find((x) => x.item.toLowerCase() === item.toLowerCase());
+      const before = same ? { ...same } : null;
+      const now = { ...(same || { id: newId(), item }), last: done_on, by: person.name };
+      if (next_due) now.next_due = next_due; else delete now.next_due;
+      if (same) { for (const k of Object.keys(same)) delete same[k]; Object.assign(same, now); } else pet.care.push(now);
+      store.save();
+      return { id: now.id, before };
+    },
     person: (key) => (key ? data.people.find((p) => p.key_hash === hash(key)) : undefined),
     // Only a hash is kept, so a lost key can be replaced but not read back.
     addPerson(name, role, { tests = false, weekly = false, language } = {}) {
@@ -61,8 +76,8 @@ export function openStore(file) {
       store.save();
       return data.people.length < before;
     },
-    addUpdate(person, { child_ids, topic, text, when, amount, parents_only = false }) {
-      const u = { id: newId(), child_ids, topic, text, when, ...(topic === 'Food' && amount ? { amount } : {}), by: person.name, by_id: person.id, parents_only: person.role === 'parent' && parents_only };
+    addUpdate(person, { child_ids, topic, text, when, amount, oz, stool, where, times, parents_only = false }) {
+      const u = { id: newId(), child_ids, topic, text, when, ...(topic === 'Food' && amount ? { amount } : {}), ...(['Food', 'Drinks'].includes(topic) && oz ? { oz } : {}), ...(topic === 'Poop' && stool ? { stool } : {}), ...(['Poop', 'Pee and potty'].includes(topic) && where ? { where } : {}), ...(times > 1 ? { times } : {}), by: person.name, by_id: person.id, parents_only: person.role === 'parent' && parents_only };
       data.updates.push(u);
       store.save();
       return u;
@@ -95,6 +110,14 @@ export function openStore(file) {
       data.shopping = data.shopping.filter((y) => y !== x);
       store.save();
       return true;
+    },
+    // Gives back what was there before, so that it can be undone. False means it isn't on the list.
+    markMilestone(person, c, id, status) {
+      if (!milestoneText(id)) return false;
+      const before = c.milestones?.[id] || null;
+      if (status === 'not marked') { if (c.milestones) delete c.milestones[id]; } else (c.milestones ||= {})[id] = { status, by: person.name, at: new Date().toISOString() };
+      store.save();
+      return before;
     },
     // Appointments and other dated plans, soonest first. Past ones stop showing the next day.
     comingUp: (person, today) => (data.coming_up || [])

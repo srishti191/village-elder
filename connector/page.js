@@ -1,4 +1,5 @@
 // Draws the family's pages: the daily log and each child's week.
+import { readFileSync } from 'node:fs';
 import { ageText } from './rules.js';
 import { localTime, summaries } from './tools.js';
 
@@ -7,11 +8,11 @@ const day = (iso, o = { weekday: 'long', month: 'long', day: 'numeric' }) => new
 const time = (iso) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
 
 const CSS = `
-:root{--bg:#f7f7fc;--card:#fff;--ink:#17173a;--fg:#3a3a55;--muted:#66667f;--line:#e2e2ee;--accent:#4f46e5;--soft:#ebeafc;--lit:#ffd166;--warn:#fff5dc;--warnl:#eccb77}
-@media(prefers-color-scheme:dark){:root{--bg:#10101d;--card:#1a1a2b;--ink:#f3f3fb;--fg:#cfcfe2;--muted:#a0a0ba;--line:#30304a;--accent:#8c86f8;--soft:#1d1c3a;--warn:#352a10;--warnl:#75602a}}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.55 Outfit,ui-rounded,system-ui,sans-serif}
+:root{--bg:#f5f1e9;--card:#fdfbf6;--ink:#2d2a26;--fg:#4a453e;--muted:#726a5f;--line:#e3dbcd;--accent:#3d3a35;--soft:#ebe4d7;--lit:#d9b98a;--warn:#f6ead2;--warnl:#dcc08a}
+@media(prefers-color-scheme:dark){:root{--bg:#1e1c19;--card:#282521;--ink:#f0eadf;--fg:#d2cabd;--muted:#a69d8f;--line:#3b3731;--accent:#e6ddce;--soft:#332f29;--lit:#d9b98a;--warn:#3a3020;--warnl:#75602f}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,-apple-system,'Hiragino Sans',sans-serif}
 .wrap{max-width:760px;margin:0 auto;padding:0 20px}header{background:var(--soft);padding-top:36px}
-h1,h2{color:var(--ink);line-height:1.15;margin:0}h1{font-size:clamp(34px,7vw,48px);letter-spacing:-.02em}h2{font-size:21px;margin:36px 0 6px}
+h1,h2{color:var(--ink);line-height:1.15;margin:0}h1,h2{font-family:ui-serif,'Iowan Old Style',Georgia,serif;font-weight:500}h1{font-size:clamp(32px,7vw,46px);letter-spacing:-.01em}h2{font-size:21px;margin:36px 0 6px}
 p{margin:8px 0}svg{display:block;width:100%;height:auto;margin-top:18px}.warn{background:var(--warn);border:1px solid var(--warnl);color:var(--ink);border-radius:12px;padding:11px 15px;margin-top:24px}
 ul,ol{list-style:none;margin:0;padding:0}li{padding:13px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}li:last-child{border:0}b{color:var(--ink)}
 .muted{color:var(--muted);font-size:14px}a{color:var(--accent)}
@@ -30,26 +31,16 @@ const village = (lit) => `<svg viewBox="0 0 590 156" aria-hidden="true"><circle 
 
 const list = (title, items, draw) => (items?.length ? `<h2>${title}</h2><ul>${items.map((x) => `<li>${draw(x)}</li>`).join('')}</ul>` : '');
 
-const shell = (title, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><link rel="manifest" href="/manifest.json" crossorigin="use-credentials"><link rel="apple-touch-icon" href="/icon.png"><meta name="apple-mobile-web-app-title" content="Village Elder"><title>${esc(title)}</title><style>${CSS}</style></head><body>${body}</body></html>`;
+const shell = (title, body) => `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="robots" content="noindex"><meta name="theme-color" content="#f5f1e9" media="(prefers-color-scheme:light)"><meta name="theme-color" content="#1e1c19" media="(prefers-color-scheme:dark)"><link rel="manifest" href="/manifest.json" crossorigin="use-credentials"><link rel="apple-touch-icon" href="/icon.png"><meta name="apple-mobile-web-app-title" content="Village Elder"><title>${esc(title)}</title><style>${CSS}</style></head><body>${body}</body></html>`;
 const allergyBox = (c) => `<div class="warn"><b>${c.allergies.length ? `${esc(c.name)}'s allergies: ${esc(c.allergies.join(', '))}. Check every label.` : `${esc(c.name)}: no allergies recorded.`}</b></div>`;
 
 export const joinPage = () => shell('Village Elder', '<main class="wrap"><h1 style="margin-top:48px">Village Elder</h1><p>Signing you in…</p></main><script src="/join.js"></script>');
 export const signedOutPage = (wrong) => shell('Village Elder', `<main class="wrap"><h1 style="margin-top:48px">Village Elder</h1><p>${wrong ? 'That link or key no longer works. Check that you copied all of it.' : 'Paste the private link you were given to sign in on this phone.'}</p><form class="log" method="post" action="/sign-in"><label class="l" for="key">Your private link</label><input type="text" id="key" name="key" autocomplete="off" autocapitalize="off" required><button>Sign in</button></form></main>`);
 
-const APP_CSS = `body{padding-bottom:calc(270px + env(safe-area-inset-bottom))}header.top{background:var(--soft);padding:max(22px,env(safe-area-inset-top)) 0 18px}header.top h1{font-size:34px}
-section{padding:0 0 6px}h2{margin:26px 0 2px}h3{margin:12px 0 0;color:var(--ink);font-size:16px}.m{color:var(--muted);font-size:14px;font-weight:400}
-.card{background:var(--card);border:2px solid var(--accent);border-radius:20px;padding:16px 20px;margin-top:18px}.card h2{margin-top:6px}.ask{font-size:21px;line-height:1.4;color:var(--ink)}
-.tag{display:inline-block;background:var(--soft);border-radius:99px;padding:5px 14px;color:var(--ink);font-size:14px}.hot{background:#b3261e;color:#fff;border-radius:12px;padding:10px 14px}.hot b{color:#fff}
-button.s{background:var(--soft);color:var(--ink);padding:0 16px;margin:8px 8px 0 0;flex:none}details{border-bottom:1px solid var(--line)}summary{padding:15px 0;cursor:pointer;color:var(--ink);font-weight:600}.card details{border:0}.card summary{font-weight:400;color:var(--muted);padding:8px 0}
-#dock{position:fixed;inset:auto 0 0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(8px + env(safe-area-inset-bottom));text-align:center;z-index:2}
-#mic{width:84px;height:84px;border-radius:50%;padding:0;margin-top:-52px;box-shadow:0 6px 20px #4f46e566;border:5px solid var(--card)}#mic svg{width:36px;height:36px;margin:auto;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}#mic:disabled{opacity:.6}
-.on #mic{background:#c62828;color:#fff;animation:p 1.4s infinite}@keyframes p{50%{box-shadow:0 0 0 14px #c6282833}}@media(prefers-reduced-motion:reduce){.on #mic{animation:none}}
-#miclabel{font-weight:600;color:var(--ink);font-size:17px}#status{font-size:14px;color:var(--muted);min-height:21px}
-#tabs{display:flex;gap:6px;justify-content:center;margin:8px auto 0;max-width:520px;flex-wrap:nowrap}#tabs button{flex:1;background:none;color:var(--muted);padding:0 6px;min-width:0;overflow:hidden;text-overflow:ellipsis}#tabs button[aria-current]{background:var(--soft);color:var(--ink)}`;
-
+const APP_CSS = readFileSync(new URL('./ui.css', import.meta.url), 'utf8');
 // The app itself. ui.js fills it in and keeps it up to date.
-export const appPage = (key) => shell('Village Elder', `<style>${APP_CSS}</style><header class="top"><div class="wrap"><h1 id="title">Village Elder</h1><p class="m" id="old" role="status"></p></div></header><main class="wrap"><div id="note"></div><div id="view"></div></main>
-<div id="dock"><button id="mic" type="button" aria-label="Tap and talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><div id="miclabel">Tap and talk</div><div id="status" role="status"></div><button class="q" id="cancel" type="button" hidden></button><nav id="tabs"></nav></div><script src="/ui.js"></script>`).replace('<body>', `<body data-key="${esc(key)}">`);
+export const appPage = () => shell('Village Elder', `<style>${APP_CSS}</style><header class="top"><div class="wrap" id="head"></div></header><p id="old" role="status"></p><main class="wrap" id="view"></main>
+<div id="sheet" role="status"></div><div id="dock"><div id="live"><span id="status" role="status"></span><button id="cancel" type="button" hidden></button></div><nav id="tabs"><span id="left"></span><button id="mic" type="button" aria-label="Tap and talk"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg></button><span id="right"></span></nav></div><script src="/ui.js"></script>`);
 
 export function weeklyPage(person) {
   const p = person.weekly_page;

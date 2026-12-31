@@ -3,8 +3,9 @@ import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { ageInMonths, ageText, checkMeals, EMERGENCY } from './rules.js';
 import { LIBRARY } from './config.js';
+import { milestonesFor, STATUSES } from './milestones.js';
 import { newId } from './store.js';
-import { findStoryTimes, LIBRARIES } from './storytimes.js';
+import { clashes, findStoryTimes, LIBRARIES } from './storytimes.js';
 
 const INSTRUCTIONS = `Village Elder helps a family raise their children. The parents and the nanny share one record, and each signs in separately.
 - Look up the child before giving advice or making a plan, and use what is recorded.
@@ -33,7 +34,11 @@ const short = z.string().trim().min(1).max(120);
 const long = z.string().trim().min(1).max(600);
 const child = short.describe("The child's first name or nickname");
 export const AMOUNTS = ['None', 'A few bites', 'About half', 'Most', 'All'];
-export const TOPICS = ['Food', 'Poop', 'Pee and potty', 'Sleep', 'Story time', 'Mood', 'Play', 'Health', 'New skill', 'Likes and dislikes', 'Routine', 'Other'];
+export const TOPICS = ['Food', 'Drinks', 'Poop', 'Pee and potty', 'Sleep', 'Story time', 'Mood', 'Play', 'School', 'Health', 'New skill', 'Likes and dislikes', 'Routine', 'Other'];
+
+// Details that let the app count what went in and what came out.
+export const STOOLS = ['hard', 'soft', 'loose'];
+export const PLACES = ['toilet', 'accident', 'diaper'];
 
 const say = (value) => ({ content: [{ type: 'text', text: typeof value === 'string' ? value : JSON.stringify(value, null, 1) }] });
 const refuse = (text) => ({ ...say(text), isError: true });
@@ -51,7 +56,7 @@ export function buildServer({ store, person, pageUrl, get }) {
     if (person.role !== 'parent' || !needed.length) return '';
     return `\nWaiting to be ordered: ${needed.length} item${needed.length === 1 ? '' : 's'}${needed.some((x) => x.urgent) ? ', some of them urgent' : ''}. Mention this once, briefly, in your first reply, and offer the full list. Skip it if the message is about an emergency.`;
   };
-  const server = new McpServer({ name: 'village-elder', version: '0.1.0' }, { instructions: `${INSTRUCTIONS}\nYou are talking to ${person.name}, who is a ${person.role}. The children: ${store.data.children.map((c) => c.name).join(', ') || 'none saved yet'}.${person.language ? `\nTalk to ${person.name} in ${person.language}, including questions and warnings. Save everything in the record and the shopping list in English, so the whole family can read it.` : ''}${waiting()}` });
+  const server = new McpServer({ name: 'village-elder', version: '0.1.0' }, { instructions: `${INSTRUCTIONS}\nYou are talking to ${person.name}, who is a ${person.role}. The children: ${store.data.children.map((c) => c.name).join(', ') || 'none saved yet'}.${store.data.pets?.length ? ` Pets: ${store.data.pets.map((p) => p.name).join(', ')}.` : ''}${person.language ? `\nTalk to ${person.name} in ${person.language}, including questions and warnings. Save everything in the record and the shopping list in English, so the whole family can read it.` : ''}${waiting()}` });
   const parent = person.role === 'parent';
   const missing = (name) => refuse(`No child called ${name} is saved. Saved children: ${store.data.children.map((c) => c.name).join(', ') || 'none'}. ${parent ? 'Use save_child to add one.' : 'A parent can add one.'}`);
   const tool = (name, title, description, inputSchema, hints, run) =>
@@ -93,14 +98,14 @@ export function buildServer({ store, person, pageUrl, get }) {
       return say(`Allergies now: ${c.allergies.join(', ')}.${unsafe.length ? ` Removed from this week's plan: ${unsafe.map((m) => m.name).join(', ')}.` : ''}`);
     });
 
-  tool('add_measurement', 'Add a height or weight', 'Record a measured weight or height. Never estimate one.',
+  tool('add_measurement', 'Add a height or weight', 'Record a measured weight or height of a child, or the weight of a pet. Never estimate one.',
     { child, date, weight_lb: z.number().min(2).max(120).optional(), height_in: z.number().min(12).max(60).optional() },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async ({ child: name, date: on, weight_lb, height_in }) => {
-      const c = store.find(name);
+      const c = store.anyone(name);
       if (!c) return missing(name);
       if (!weight_lb && !height_in) return refuse('Give a weight, a height or both.');
-      if (on > localDate() || on < c.birth_date) return refuse('Check the date.');
+      if (on > localDate() || (c.birth_date && on < c.birth_date)) return refuse('Check the date.');
       const last = (key) => (c.growth ||= []).filter((g) => g[key] && g.date <= on).sort((a, b) => b.date.localeCompare(a.date))[0]?.[key];
       const odd = [[weight_lb, last('weight_lb'), 'weight', 0.1], [height_in, last('height_in'), 'height', 0.06]].filter(([now, was, , f]) => now && was && Math.abs(now - was) / was > f);
       c.growth.push({ id: newId(), date: on, weight_lb, height_in, by: person.name });
@@ -156,18 +161,22 @@ export function buildServer({ store, person, pageUrl, get }) {
     {
       children: z.array(child).min(1).max(8), topic: z.enum(TOPICS), text: long.describe('One plain sentence with the details given, such as how much was eaten'),
       amount: z.enum(AMOUNTS).optional().describe('For food only: how much of it was eaten, if said'),
+      oz: z.number().positive().max(60).optional().describe('For drinks only: how many ounces were drunk, if said'),
+      stool: z.enum(STOOLS).optional().describe('For a poop only, if said'),
+      where: z.enum(PLACES).optional().describe('For a pee or poop: where it went, if said'),
+      times: z.number().int().min(1).max(30).optional().describe('How many times it happened, if more than once'),
       separate: z.boolean().optional().describe('True only when told about a possible duplicate and it really is a separate event'),
       when: z.string().regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/).optional().describe('Local date and time as YYYY-MM-DDTHH:MM, if not now'),
       ...(parent ? { parents_only: z.boolean().optional().describe('True hides it from the nanny. Use it only when a parent asks. Illness, fevers and teething are shared with everyone.') } : {}),
     },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
-    async ({ children, topic, text, when = localTime(), parents_only, amount, separate }) => {
-      const found = children.map((n) => store.find(n));
+    async ({ children, topic, text, when = localTime(), parents_only, amount, oz, stool, where, times, separate }) => {
+      const found = children.map((n) => store.anyone(n));
       if (found.includes(undefined)) return missing(children[found.indexOf(undefined)]);
       const ids = [...new Set(found.map((c) => c.id))];
       const twin = ['Food', 'Poop', 'Story time'].includes(topic) && !separate && store.nearby(person, ids, topic, when);
       if (twin) return refuse(`Not saved yet. ${twin.by} already recorded this at ${twin.when}: "${twin.text}" If it is the same event, don't add it again. If something important differs, add only the difference with separate set to true, so both accounts are kept.`);
-      const u = store.addUpdate(person, { child_ids: ids, topic, text, when, amount, parents_only });
+      const u = store.addUpdate(person, { child_ids: ids, topic, text, when, amount, oz, stool, where, times, parents_only });
       if (EMERGENCY.test(text)) return say('Saved. THIS MAY BE AN EMERGENCY. Before anything else, say to call 911 or the local emergency number now if it is happening. For a swallowed poison or battery in the US, Poison Control is 1-800-222-1222.');
       return say(`Saved for ${found.map((c) => c.name).join(' and ')}. Everyone ${u.parents_only ? 'who is a parent' : 'with access'} can see it. Update id: ${u.id}`);
     });
@@ -180,8 +189,55 @@ export function buildServer({ store, person, pageUrl, get }) {
       const from = new Date();
       from.setDate(from.getDate() - days + 1);
       const updates = store.updatesFor(person, c.id).filter((u) => u.when >= localDate(from) || u.topic === 'Likes and dislikes').slice(0, 300)
-        .map(({ id, when, topic, text, by, amount, parents_only }) => ({ id, when, topic, text, amount, by, ...(parents_only ? { parents_only } : {}) }));
-      return say({ now: localTime(), name: c.name, age: ageText(c.birth_date), birth_date: c.birth_date, allergies: c.allergies, growth: c.growth || [], care_guide: c.care || [], busy_times: c.busy || [], test_results: parent ? c.tests || [] : summaries(c), coming_up: store.comingUp(person, localDate()).filter((x) => x.child_ids.includes(c.id)), updates, current_plan: c.plan, page: pageUrl(c) });
+        .map(({ id, when, topic, text, by, amount, oz, stool, where, times, parents_only }) => ({ id, when, topic, text, amount, oz, stool, where, times, by, ...(parents_only ? { parents_only } : {}) }));
+      return say({ now: localTime(), name: c.name, age: ageText(c.birth_date), birth_date: c.birth_date, allergies: c.allergies, growth: c.growth || [], care_guide: c.care || [], busy_times: c.busy || [], milestones: milestonesFor(c), test_results: parent ? c.tests || [] : summaries(c), coming_up: store.comingUp(person, localDate()).filter((x) => x.child_ids.includes(c.id)), updates, current_plan: c.plan, page: pageUrl(c) });
+    });
+
+  if (parent) tool('set_color', 'Set a color', "Choose the color of a child's or pet's section in the app.",
+    { name: child, color: z.enum(['olive', 'blue', 'clay', 'plum']) }, { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async ({ name, color }) => {
+      const c = store.anyone(name);
+      if (!c) return missing(name);
+      c.color = color;
+      store.save();
+      return say('Saved.');
+    });
+
+  if (parent) tool('save_pet', 'Save a pet', 'Add a pet or change its details. The facts and care lists replace the earlier ones when given, so read them first with look_up_pet.',
+    { name: child, kind: short.describe('Such as dog'), breed: short.optional(), birth_date: date.optional(), facts: z.array(z.object({ label: short, text: long, parents_only: z.boolean().default(false) })).max(30).optional(), care: z.array(z.object({ item: short.describe('Such as "Rabies vaccine"'), last: date.optional(), next_due: date.optional(), note: z.string().max(300).optional() })).max(40).optional() },
+    { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    async ({ name, facts, care, ...rest }) => {
+      if (store.find(name)) return refuse('A child already has that name.');
+      let p = store.pet(name);
+      if (!p) (store.data.pets ||= []).push(p = { id: newId(), name, facts: [], care: [], growth: [] });
+      Object.assign(p, rest, facts ? { facts } : {}, care ? { care: care.map((x) => ({ id: newId(), ...x, by: person.name })) } : {});
+      store.save();
+      return say(`Saved ${p.name}.`);
+    });
+
+  if (store.data.pets?.length || parent) tool('look_up_pet', 'Look up a pet', "Read a pet's details, care dates, weights, appointments and recent updates.",
+    { name: child }, { readOnlyHint: true, openWorldHint: false },
+    async ({ name }) => {
+      const p = store.pet(name);
+      return p ? say({ ...p, facts: p.facts.filter((f) => parent || !f.parents_only), coming_up: store.comingUp(person, localDate()).filter((x) => x.child_ids.includes(p.id)), updates: store.updatesFor(person, p.id).slice(0, 100) }) : refuse(`No pet called ${name} is saved.`);
+    });
+
+  tool('mark_pet_care', 'Mark pet care as done', "Record that a pet had a vaccine, test, exam, medicine or grooming. Use the name already on the pet's list if it is there. Give next_due only if it was said or is on the paperwork.",
+    { name: child, item: short, done_on: date, next_due: date.optional() }, { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async ({ name, ...what }) => {
+      const p = store.pet(name);
+      if (!p) return refuse(`No pet called ${name} is saved.`);
+      if (what.done_on > localDate()) return refuse('That date is in the future. Use add_coming_up for an appointment.');
+      store.petCare(person, p, what);
+      return say('Saved.');
+    });
+
+  tool('mark_milestone', 'Mark a milestone', 'Record that a child does something on the milestone list, is working on it, or does not do it yet. "Not marked" means nobody has said, so never read it as a delay. look_up_child gives the list and the ids. Use it only for what someone has seen.',
+    { child, id: z.string(), status: z.enum(STATUSES) }, { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async ({ child: name, id, status }) => {
+      const c = store.find(name);
+      if (!c) return missing(name);
+      return store.markMilestone(person, c, id, status) === false ? refuse('That milestone is not on the list.') : say('Saved.');
     });
 
   tool('remove_update', 'Remove an update', `Delete an update that was wrong. ${parent ? 'Parents can remove any update.' : 'You can remove only updates this person added.'} To correct one, remove it and add it again.`,
@@ -192,7 +248,7 @@ export function buildServer({ store, person, pageUrl, get }) {
     { children: z.array(child).min(1).max(8), what: short.describe('Such as "Well visit with Dr. Lee"'), start: z.string().regex(/^\d{4}-\d{2}-\d{2}T([01]\d|2[0-3]):[0-5]\d$/).describe('Local date and time as YYYY-MM-DDTHH:MM'), arrive_by: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(), where: z.string().trim().max(200).optional(), ...(parent ? { parents_only: z.boolean().optional().describe('True hides it from the nanny. Use it only when a parent asks.') } : {}) },
     { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async ({ children, start, ...rest }) => {
-      const found = children.map((n) => store.find(n));
+      const found = children.map((n) => store.anyone(n));
       if (found.includes(undefined)) return missing(children[found.indexOf(undefined)]);
       if (!realTime(start) || start < localTime()) return refuse('Check the date. It has to be in the future.');
       const x = store.addComingUp(person, { child_ids: [...new Set(found.map((c) => c.id))], start, ...rest });
@@ -247,10 +303,9 @@ export function buildServer({ store, person, pageUrl, get }) {
         for (const e of events) store.data.events[e.id] = e;
         store.save();
         const clash = (e) => {
-          const weekend = [0, 6].includes(new Date(`${e.start.slice(0, 10)}T12:00Z`).getUTCDay());
           for (const n of children) {
             const c = store.find(n);
-            const t = (c.busy || []).find((b) => !(weekend && b.weekdays_only) && e.start.slice(11, 16) < b.to && e.end.slice(11, 16) > b.from);
+            const t = clashes(c, e);
             if (t) return `${c.name}: ${t.what}, ${t.from} to ${t.to}`;
           }
         };

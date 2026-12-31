@@ -8,8 +8,9 @@ Someone says, "She ate most of her pasta, he had a fever after lunch, and we're 
 
 - **Remembers** meals, poops, illness, growth, likes, new skills and how the parents want things done.
 - **Gives each person the right access.** A nanny can add updates and see the plan, but can't see test results or notes marked for parents only.
-- **Helps with everyday questions,** using sources that the family trusts, and says when those sources disagree with medical guidance.
+- **Answers questions with expert advice,** naming the parenting experts each answer is based on. You choose the experts, and you can add your own books.
 - **Plans** meals, activities and library story times, and checks meals for recorded allergies and common choking hazards.
+- **Looks after pets too,** with their vaccines, exams and weights.
 - **Checks in** at a good time for each person, and lets them just talk.
 
 It supports a family's judgement. It isn't medical care, and its safety checks can miss things.

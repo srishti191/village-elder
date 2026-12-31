@@ -2,16 +2,18 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createMcpHandler } from '@modelcontextprotocol/server';
+import { answerQuestions } from './elder.js';
 import { addNote, notesFor, sortNotes, undoNote } from './organise.js';
+import { STATUSES } from './milestones.js';
 import { appPage, joinPage, renderAbout, renderWeek, signedOutPage, weeklyPage } from './page.js';
-import { defaultReminder, notify, pushKeys, validSubscription } from './push.js';
+import { defaultReminder, notify, validSubscription } from './push.js';
 import { stateFor, translateNew } from './state.js';
 import { buildServer } from './tools.js';
 
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const ICON = readFileSync(new URL('./icon.png', import.meta.url));
 // The Home Screen icon opens this person's own link, so that they stay signed in.
-const manifest = (key) => JSON.stringify({ name: 'Village Elder', short_name: 'Village', id: '/', start_url: key ? `/join#${key}` : '/', scope: '/', display: 'standalone', background_color: '#ebeafc', theme_color: '#4f46e5', icons: [{ src: '/icon.png', sizes: '512x512', type: 'image/png' }] });
+const manifest = (key) => JSON.stringify({ name: 'Village Elder', short_name: 'Village', id: '/', start_url: key ? `/join#${key}` : '/', scope: '/', display: 'standalone', background_color: '#f5f1e9', theme_color: '#f5f1e9', icons: [{ src: '/icon.png', sizes: '512x512', type: 'image/png' }] });
 const SW_JS = `addEventListener('push',e=>{const d=e.data.json();e.waitUntil(registration.showNotification(d.title,{body:d.body,icon:'/icon.png',data:d.url,tag:d.tag}))});
 addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.openWindow(e.notification.data))});`;
 const UI_JS = readFileSync(new URL('./ui.js', import.meta.url));
@@ -22,7 +24,8 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
   const home = new URL(base);
   const mcp = createMcpHandler(({ authInfo }) => buildServer({ store, get, person: authInfo.extra.person, pageUrl: (c) => `${base}/week/${c.id}` }));
   const send = (body, status = 200, headers = {}) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff', 'content-security-policy': CSP, ...(home.protocol === 'https:' ? { 'strict-transport-security': 'max-age=31536000' } : {}), ...headers } });
-  const sort = () => { if (ask) sortNotes({ store, ask }).then(() => translateNew({ store, ask })).catch((e) => console.error('Sorting failed:', e.message)); };
+  // Answers don't hold up the translations, or the other way round.
+  const sort = () => { if (ask) sortNotes({ store, ask }).then(() => Promise.all([answerQuestions({ store, ask }), translateNew({ store, ask })])).catch((e) => console.error('Sorting failed:', e.message)); };
   // Enough for any day, and a stop if something goes wrong on a phone.
   const tooMany = (person) => notesFor(store, person).filter((n) => n.at > new Date(Date.now() - 864e5).toISOString()).length >= 60;
   const go = (to) => send(null, 303, { location: to });
@@ -64,7 +67,7 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
     if (!person) return send(signedOutPage(), 401);
     // The record may be read again while a request arrives, so find the person in the newest one before changing them.
     const me = () => store.data.people.find((p) => p.id === person.id) || person;
-    if (url.pathname === '/' && req.method === 'GET') return send(appPage(pushKeys(store).publicKey));
+    if (url.pathname === '/' && req.method === 'GET') return send(appPage());
     if (['/check-in', '/shopping', '/reminders'].includes(url.pathname) && req.method === 'GET') return go('/');
     if (url.pathname === '/state' && req.method === 'GET') {
       const body = JSON.stringify(stateFor(store, person));
@@ -89,7 +92,7 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
       if (tooMany(person)) return send('Too many notes today', 429);
       const audio = Buffer.from(await req.arrayBuffer());
       let words;
-      try { words = await hear(audio, [...store.data.children, ...store.data.people].map((x) => x.name), person.language); } catch (e) { console.error('A recording could not be read:', e.message.slice(0, 200)); return send('Could not listen to that', 500); }
+      try { words = await hear(audio, [...store.data.children, ...(store.data.pets || []), ...store.data.people].map((x) => x.name), person.language); } catch (e) { console.error('A recording could not be read:', e.message.slice(0, 200)); return send('Could not listen to that', 500); }
       if (!/\p{L}/u.test(words)) return send('No words', 422);
       store.load();
       const note = addNote(store, person, words);
@@ -120,6 +123,13 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
     if (url.pathname.startsWith('/about/') && req.method === 'GET') {
       const c = store.child(url.pathname.slice(7));
       return c ? send(renderAbout(c, person)) : send('Page not found', 404);
+    }
+    if (url.pathname === '/milestone' && req.method === 'POST') {
+      const form = await req.formData();
+      const c = store.child(String(form.get('child')));
+      const status = String(form.get('status'));
+      if (!c || !STATUSES.includes(status) || store.markMilestone(person, c, String(form.get('id')), status) === false) return send('Not on the list', 400);
+      return send(null, 204);
     }
     if (url.pathname === '/delete' && req.method === 'POST') return store.removeUpdate(person, String((await req.formData()).get('id'))) ? send(null, 204) : send('Not allowed', 403);
     return send('Page not found', 404);

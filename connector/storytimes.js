@@ -2,6 +2,7 @@
 import { LIBRARY } from './config.js';
 const API = `https://gateway.bibliocommons.com/v2/libraries/${LIBRARY.system}/events`;
 export const LIBRARIES = LIBRARY.branches;
+const NEARBY = LIBRARY.nearby;
 
 export async function findStoryTimes({ libraries, from, to }, get = fetch) {
   const found = [];
@@ -24,4 +25,34 @@ export async function findStoryTimes({ libraries, from, to }, get = fetch) {
     if (events.items.length < 100) break;
   }
   return found.sort((a, b) => a.start.localeCompare(b.start));
+}
+
+// The nap or school time that an event runs into, if any.
+export function clashes(c, e) {
+  const weekend = [0, 6].includes(new Date(`${e.start.slice(0, 10)}T12:00Z`).getUTCDay());
+  return (c.busy || []).find((b) => !(weekend && b.weekdays_only) && e.start.slice(11, 16) < b.to && e.end.slice(11, 16) > b.from);
+}
+
+// Goes by the title, because libraries describe ages in different ways.
+export function suitsAge(e, months) {
+  const t = `${e.title} ${(e.ages || []).join(' ')}`;
+  if (/bab(y|ies)|infant|pre-?walk/i.test(e.title)) return months < 15;
+  if (/toddler/i.test(e.title)) return months >= 12 && months < 36;
+  if (/pre-?school/i.test(e.title)) return months >= 36;
+  if (/famil|all ages|bedtime/i.test(e.title)) return true;
+  return months < 12 ? /bab(y|ies)|infant/i.test(t) : months < 36 ? /toddler/i.test(t) : /pre-?school/i.test(t);
+}
+
+// Reads the next eight days twice a day, so that nobody has to look them up.
+let trying = 0;
+export async function refreshStoryTimes({ store, get, now = new Date() }) {
+  if (!LIBRARY.system || !NEARBY.length || +now < trying) return;
+  store.load();
+  if (store.data.story_times?.at > new Date(+now - 12 * 36e5).toISOString()) return;
+  trying = +now + 30 * 60_000;
+  const day = (n) => { const d = new Date(+now + n * 864e5); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  const events = await findStoryTimes({ libraries: NEARBY, from: day(0), to: day(8) }, get);
+  store.load();
+  store.data.story_times = { at: now.toISOString(), events };
+  store.save();
 }

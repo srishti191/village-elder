@@ -1,11 +1,14 @@
 import './example-library.js';
 import assert from 'node:assert/strict';
-import { cpSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createApp } from './app.js';
+import { answerQuestions, familyNotes } from './elder.js';
+import { EXPERTS, tipsFor } from './experts.js';
+import { findPassages } from './library.js';
 import { addNote, forgetOldNotes, sortNotes } from './organise.js';
 import { translateNew } from './state.js';
 import { notify, sendDue, validSubscription } from './push.js';
@@ -14,6 +17,7 @@ import { listen } from './listen.js';
 import { onlyNames } from './local-ai.js';
 import { checkMeals, EMERGENCY } from './rules.js';
 import { openStore } from './store.js';
+import { clashes, suitsAge } from './storytimes.js';
 import { localTime } from './tools.js';
 import { sendWeekly } from './weekly.js';
 
@@ -198,19 +202,19 @@ test('each person gets their own reminder, once a day, on their own phone', asyn
   await f.end();
 });
 
-const sorted = (x) => ({ entries: [], corrects: [], shopping: [], measurements: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], ordered: [], reminder: null, asks: null, question: null, ...x });
-const entry = (children, topic, text, x) => ({ children, topic, text, amount: null, when: `${today}T00:00`, parents_only: false, ...x });
+const sorted = (x) => ({ entries: [], corrects: [], shopping: [], measurements: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], milestones: [], pet_care: [], ordered: [], reminder: null, asks: null, question: null, ...x });
+const entry = (children, topic, text, x) => ({ children, topic, text, amount: null, oz: null, stool: null, where: null, times: null, when: `${today}T00:00`, parents_only: false, ...x });
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
 test('someone talks, and the note is sorted, shown and can be undone', async () => {
   let reply;
   const asked = [];
-  const ask = async (q) => { asked.push(q.about); if (reply instanceof Error) throw reply; return q.shape.parse('question' in q.about ? { answer: 'She ate dal.' } : reply); };
+  const ask = async (q) => { asked.push(q.about); if (reply instanceof Error) throw reply; return q.shape.parse('question' in q.about ? { answer: 'She ate dal.', based_on: [], sources: [] } : reply); };
   let heard = 'Maya ate most of her dal and we are out of wipes';
   const f = await family(calendar, undefined, { ask, hear: async (audio, names) => { assert.ok(audio.length && names.includes('Maya')); return heard; } });
   const voice = (length = 3) => f.app(new Request(`${base}/voice`, { method: 'POST', headers: { cookie: `ve=${f.nanny.key}`, origin: base, 'content-length': String(length) }, body: 'abc' }));
   const say = async (words) => { heard = words; return (await voice()).text(); };
-  const note = async (p = f.nanny) => (await p.state()).note;
+  const note = async (p = f.nanny) => (await p.state()).talk.at(-1);
   const form = await (await f.nanny.web('/')).text();
   assert.ok(form.includes('Tap and talk') && !/<(input|textarea|select|form)/.test(form));
 
@@ -293,7 +297,7 @@ test('appointments are shared, spoken, moved and undone', async () => {
   await talk('Mom', { coming_up: [visit(), visit({ what: 'Surprise', parents_only: true }), visit({ start: '2020-01-01T10:00' }), visit({ start: `${year}-02-31T10:00` })] });
   assert.deepEqual(await seen(f.nanny), [['Well visit', '01-22T14:00']]);
   assert.equal((await seen(f.dad)).length, 2);
-  assert.deepEqual((await f.mom.state()).note.saved.map((x) => x.topic), ['Coming up', 'Coming up']);
+  assert.deepEqual((await f.mom.state()).talk.at(-1).saved.map((x) => x.topic), ['Coming up', 'Coming up']);
 
   // A nanny can't cancel a parent's appointment. A parent can move it, and undo that.
   const id = f.store.data.coming_up[0].id;
@@ -301,7 +305,7 @@ test('appointments are shared, spoken, moved and undone', async () => {
   assert.equal((await seen(f.dad)).length, 2);
   await talk('Mom', { cancels: [id], coming_up: [visit({ start: `${year}-01-29T14:00` })] });
   assert.deepEqual(await seen(f.nanny), [['Well visit', '01-29T14:00']]);
-  await f.mom.web('/tell/undo', { id: (await f.mom.state()).note.id });
+  await f.mom.web('/tell/undo', { id: (await f.mom.state()).talk.at(-1).id });
   assert.deepEqual(await seen(f.nanny), [['Well visit', '01-22T14:00']]);
 
   // The same abilities work from a chat with Claude.
@@ -311,6 +315,110 @@ test('appointments are shared, spoken, moved and undone', async () => {
   assert.ok(JSON.stringify(await f.nanny.call('look_up_child', { child: 'Leo' })).includes('Dentist'));
   await f.nanny.call('remove_coming_up', { id });
   assert.equal((await seen(f.mom)).length, 3);
+  await f.end();
+});
+
+test('what goes in and out is counted, and milestones are marked and undone', async () => {
+  let reply;
+  const ask = async (q) => q.shape.parse(reply);
+  const f = await family(calendar, undefined, { ask });
+  const talk = async (who, x) => { addNote(f.store, f.store.data.people.find((p) => p.name === who), 'words'); reply = sorted(x); await sortNotes({ store: f.store, ask }); };
+  const maya = async (p = f.mom) => (await p.state()).children[0];
+  await talk('Rosa', { entries: [
+    entry(['Maya'], 'Food', 'Ate dal.', { amount: 'Most', stool: 'hard' }), entry(['Maya'], 'Drinks', 'Drank water.', { oz: 5.5 }),
+    entry(['Maya'], 'Poop', 'Soft poop.', { stool: 'soft', where: 'toilet' }), entry(['Maya'], 'Pee and potty', 'Peed twice.', { where: 'toilet', times: 2 }),
+    entry(['Maya'], 'Pee and potty', 'Wet her pants.', { where: 'accident' }), entry(['Maya'], 'Pee and potty', 'Talked about the potty.'),
+  ], milestones: [{ child: 'Maya', id: '36-1', status: 'doing it' }, { child: 'Maya', id: '999-1', status: 'doing it' }] });
+  const { date, ...counts } = (await maya(f.dad)).days.at(-1);
+  assert.deepEqual([date, counts], [today, { meals: 1, oz: 5.5, poops: 1, pees: 3, toilet: 3, accidents: 1 }]);
+  assert.equal(f.store.data.updates[0].stool, undefined);
+  const id = f.store.find('Maya').id;
+  const mark = async () => (await maya()).milestones.find((m) => m.id === '36-1').status;
+  assert.equal(await mark(), 'doing it');
+  await f.nanny.web('/tell/undo', { id: (await f.nanny.state()).talk.at(-1).id });
+  assert.equal(await mark(), 'not marked');
+  assert.equal((await f.nanny.web('/milestone', { child: id, id: '36-1', status: 'not yet' })).status, 204);
+  assert.equal(await mark(), 'not yet');
+
+  // Anyone can also tap one, or mark it from a chat with Claude.
+  assert.equal((await f.nanny.web('/milestone', { child: id, id: '36-1', status: 'working on it' })).status, 204);
+  assert.equal(await mark(), 'working on it');
+  assert.equal((await f.nanny.web('/milestone', { child: id, id: 'constructor', status: 'doing it' })).status, 400);
+  assert.ok((await f.mom.call('mark_milestone', { child: 'Maya', id: '1-1', status: 'doing it' })).bad);
+  assert.ok(!(await f.mom.call('mark_milestone', { child: 'Maya', id: '36-1', status: 'doing it' })).bad);
+  await f.end();
+});
+
+test('a pet has her own section, and helpers see only what they should', async () => {
+  let reply;
+  const ask = async (q) => q.shape.parse(reply);
+  const f = await family(calendar, undefined, { ask });
+  const talk = async (who, x) => { addNote(f.store, f.store.data.people.find((p) => p.name === who), 'words'); reply = sorted(x); await sortNotes({ store: f.store, ask }); };
+  const biscuit = async (p) => (await p.state()).pets[0];
+  await f.mom.call('save_pet', { name: 'Biscuit', kind: 'dog', birth_date: '2021-06-06', facts: [{ label: 'Diet', text: 'Salmon' }, { label: 'Chip', text: '999', parents_only: true }], care: [{ item: 'Rabies vaccine', last: '2022-09-17', next_due: '2025-09-16' }] });
+  assert.ok(!(await f.nanny.tools()).includes('save_pet'));
+  assert.ok(!JSON.stringify([await f.nanny.state(), await f.nanny.call('look_up_pet', { name: 'Biscuit' })]).includes('999'));
+  assert.equal((await biscuit(f.mom)).facts.length, 2);
+
+  await talk('Rosa', { pet_care: [{ pet: 'Biscuit', item: 'rabies vaccine', done_on: today, next_due: null }, { pet: 'Leo', item: 'Bath', done_on: today, next_due: null }], entries: [entry(['Biscuit'], 'Food', 'Ate dinner.')], measurements: [{ child: 'Biscuit', weight_lb: 13.2, height_in: null }] });
+  let b = await biscuit(f.dad);
+  assert.deepEqual([b.care.length, b.care[0].last, b.care[0].next_due, b.updates[0].text, b.growth[0].weight_lb], [1, today, undefined, 'Ate dinner.', 13.2]);
+  assert.ok(!(await f.dad.state()).children.some((c) => c.updates.length));
+  await f.nanny.web('/tell/undo', { id: (await f.nanny.state()).talk.at(-1).id });
+  b = await biscuit(f.dad);
+  assert.deepEqual([b.care[0].last, b.care[0].next_due, b.updates.length, b.growth.length], ['2022-09-17', '2025-09-16', 0, 0]);
+  await f.end();
+});
+
+test('story times fit the age and the day', () => {
+  const at = (title, ages = []) => ({ title, ages });
+  assert.deepEqual([[at('Baby Storytime'), 11], [at('Baby Storytime'), 30], [at('Toddler Storytime'), 11], [at('Toddler Storytime'), 13], [at('Family Storytime'), 30], [at('Preschool Storytime'), 40]].map(([e, m]) => suitsAge(e, m)), [true, false, false, true, true, true]);
+  const c = { busy: [{ from: '09:00', to: '10:00', what: 'Nap', weekdays_only: false }, { from: '08:30', to: '16:00', what: 'School', weekdays_only: true }] };
+  assert.equal(clashes(c, { start: '2027-01-05T10:30', end: '2027-01-05T11:00' }).what, 'School');
+  assert.equal(clashes(c, { start: '2027-01-09T10:30', end: '2027-01-09T11:00' }), undefined);
+});
+
+test('answers are built on the experts, and private notes reach only parents', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 've-notes-'));
+  const put = (path, words) => { mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), words); };
+  put('maya/care.md', 'Maya private dose'); put('leo/care.md', 'Leo private dose'); put('library/book-notes.md', 'Notes on a book'); put('parents/mom.md', 'Mom likes plans'); put('parents/dad.md', 'Dad only');
+  put('library/potty-book/book.md', `# Accidents\n\n${'When a child pees on the floor, stay calm and tell them where pee goes. '.repeat(6)}\n\n# Birds\n\n${'Penguins swim well in cold water and eat a lot of fish. '.repeat(6)}`);
+  const kids = [{ name: 'Maya' }, { name: 'Leo' }];
+  const got = (name, role, q) => familyNotes({ name, role }, kids, q, dir).map((d) => d.text).join('|');
+  assert.equal(got('Mom', 'parent', 'What next for Maya?'), 'Maya private dose|Notes on a book|Mom likes plans');
+  assert.match(got('Dad', 'parent', 'What next?'), /Maya private.*Leo private.*Dad only/);
+  assert.equal(got('Rosa', 'nanny', 'What next for Maya?'), 'Notes on a book');
+  assert.deepEqual(findPassages(join(dir, 'library'), 'She peed on the floor. What now?').map((p) => p.heading), ['Accidents']);
+  rmSync(dir, { recursive: true });
+
+  // Every tip names a listed expert, and each age has something to do.
+  const names = EXPERTS.map((e) => e.name);
+  for (let m = 4; m < 60; m++) for (const t of tipsFor(m)) assert.ok(names.includes(t.expert) && t.title && t.text);
+  for (const m of [11, 32]) assert.ok(tipsFor(m).filter((t) => t.kind === 'play').length >= 4);
+
+  // A slow answer doesn't hold up someone else's update.
+  let release;
+  const asked = [];
+  const ask = async (q) => {
+    if (!('question' in q.about)) return q.shape.parse(q.about.note === 'ask' ? sorted({ asks: 'What next?' }) : sorted({ entries: [entry(['Leo'], 'Food', 'Ate rice.')] }));
+    asked.push(q); await new Promise((r) => { release = r; });
+    return q.shape.parse({ answer: 'Stay calm.', based_on: [{ expert: names[3], idea: 'Tell, don’t ask' }], sources: [] });
+  };
+  const f = await family(calendar, undefined, { ask });
+  const add = (who, words) => addNote(f.store, f.store.data.people.find((p) => p.name === who), words);
+  await f.mom.call('save_test_result', { child: 'Maya', date: today, test: 'Iron', result: 'Ferritin 9' });
+  add('Rosa', 'ask'); await sortNotes({ store: f.store, ask });
+  const answering = answerQuestions({ store: f.store, ask });
+  await answerQuestions({ store: f.store, ask });
+  add('Mom', 'tell'); await sortNotes({ store: f.store, ask });
+  assert.ok(f.store.data.updates.some((u) => u.text === 'Ate rice.'));
+  assert.equal((await f.nanny.state()).talk.at(-1).asking, true);
+  release(); await answering;
+  assert.equal(asked.length, 1);
+  assert.ok(!JSON.stringify(asked[0].about).includes('Ferritin') && asked[0].tools.every((t) => t === 'WebSearch' || t.startsWith('WebFetch(domain:')));
+  const said = (await f.nanny.state()).talk.at(-1);
+  assert.deepEqual([said.answer, said.based_on[0].expert], ['Stay calm.', names[3]]);
+  assert.ok(!JSON.stringify(await f.mom.state()).includes('Stay calm.'));
   await f.end();
 });
 
@@ -394,7 +502,7 @@ test('plans are checked, and a story time can be ticked off', async () => {
   const c = f.store.find('Maya');
   assert.equal(c.plan.meals[0].name, dal.name);
   assert.ok((await (await f.nanny.web(`/week/${c.id}`)).text()).includes('Toddler Storytime'));
-  assert.equal((await f.nanny.state()).children[0].plan.story_times[0].title, 'Toddler Storytime');
+  assert.equal((await f.nanny.state()).children[0].stories[0].title, 'Toddler Storytime');
   await f.nanny.call('change_allergy', { child: 'Maya', allergy: 'lentils', action: 'add' });
   assert.equal(c.plan.meals.length, 0);
   await f.end();
@@ -458,7 +566,8 @@ test('a Spanish speaker is answered in Spanish', async () => {
   const ask = async (q) => { asked.push(...q.about.texts.map((t) => t.text)); return { texts: q.about.texts.map(({ id, text }) => ({ id, text: `es:${text}` })) }; };
   await translateNew({ store: f.store, ask });
   await translateNew({ store: f.store, ask });
-  assert.deepEqual(asked, ['egg', 'Add butter.']);
+  assert.deepEqual(asked.slice(0, 2), ['egg', 'Add butter.']);
+  assert.ok(!asked.includes('Secret visit.') && new Set(asked).size === asked.length);
   assert.equal((await f.nanny.state()).children[0].care[0].text, 'es:Add butter.');
   assert.equal((await f.mom.state()).children[0].care[0].text, 'Add butter.');
   await f.end();

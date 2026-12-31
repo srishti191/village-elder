@@ -67,6 +67,7 @@ Ask Claude to follow `guides/check-ins.md`. Any app that can start Claude on a s
 
 ## 6. Make it yours
 
+- **Experts.** Edit `connector/experts.js` to choose whose advice the app draws on. Set `FAMILY_NOTES` to your `data/` folder so that it can also use your own books and notes.
 - **Sources.** Edit `resources/` so that it lists the people and books your family trusts. Keep the medical guidance as the baseline.
 - **Email.** If you connect a parent's email, follow `guides/email.md`, and keep it read-only.
 - **Story times.** Ask Claude to follow `guides/story-times.md`. It finds the libraries near you and remembers them in `data/`.

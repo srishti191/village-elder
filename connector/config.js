@@ -6,5 +6,10 @@ export const STORE = process.env.STORE || fileURLToPath(new URL('./local-data/st
 // library. See guides/story-times.md.
 export const LIBRARY = {
   system: process.env.LIBRARY_SYSTEM || '',
+  // The app lists only these. The others can still be searched by asking.
+  nearby: (process.env.LIBRARY_NEARBY || process.env.LIBRARY_BRANCHES || '').split(',').map((x) => x.trim()).filter(Boolean),
   branches: (process.env.LIBRARY_BRANCHES || '').split(',').map((x) => x.trim()).filter(Boolean),
 };
+// A folder of the family's own notes, which only parents' answers may use. It
+// holds a folder for each child, a library folder and a parents folder.
+export const NOTES = process.env.FAMILY_NOTES || '';

@@ -42,13 +42,27 @@ Start the program with `npm start`. To connect Claude Code, run:
 
 ## People talk, and the program sorts
 
-The app is a private web page that anyone with access can save to their phone's Home Screen. One large microphone button is on every screen, and the tabs are only for reading: today for everyone, and one tab for each child. It has no fields, and no screen should ever add one.
+The app is a private web page that anyone with access can save to their phone's Home Screen. One large microphone button is on every screen, and the tabs are mainly for reading: today for everyone, one tab for each child, one for the pets, and Talk. It has no fields, and no screen should ever add one.
 
 People use the same button to say what happened, add or cancel an appointment, ask for something to be bought, ask a question, correct a mistake or move their reminder. Parents can also give lasting instructions and say what they have ordered. The words are saved first and sorted afterwards, so a failure never loses them. The app then shows what was saved, with one button to undo it. It asks at most one question, and only when a child's health or safety depends on the answer. Open screens update by themselves every few seconds.
 
 `ui.js` runs on the phone and `state.js` decides what each person sees. `listen.js` receives the recording. `local-ai.js` turns it into words on this computer, deletes it and sends the words to Claude. Claude has no tools there and can only answer in a fixed shape, which `organise.js` checks before saving. Only the speaker can see their exact words, which are deleted after a week.
 
-This needs `ffmpeg`, `handy-transcribe` and a signed-in `claude` command on the computer. Add the word `spanish` when giving someone access, and Village Elder listens and replies in Spanish but saves in English. Their app is in that language too, using translations that are made once and kept.
+## Expert advice
+
+Anyone can ask a question with the same button, such as what to do next when potty training stalls. The answer appears in Talk, with the names of the experts it is based on. `experts.js` lists those experts and their public sites, and holds short tips for each age, written in our own words. Change the list to the people your family trusts.
+
+`elder.js` writes the answers. It gives Claude the child's recent record, the tips and passages from your family's own books, and lets it search only the listed experts' sites. To use your own books and notes, set `FAMILY_NOTES` to the folder that holds them. A parent's question may use the notes about each child. A nanny's question uses only the books. The answers support a family's judgement and aren't medical care.
+
+Each child's tab also shows ideas for their age, and the milestones from the Centers for Disease Control and Prevention, which are in `milestones.js`. Tapping a milestone changes it between not yet, working on it and doing it.
+
+## Pets
+
+A parent can add a pet by asking their own Claude. The pet gets its own tab with its details, weights, and the dates its vaccines, tests and exams were last done and are next due. After that, anyone can say that something was done. Facts can be marked for parents only. A parent can also ask Claude to change the color of a child's or pet's tab.
+
+## What it needs
+
+Listening and sorting need `ffmpeg`, `handy-transcribe` and a signed-in `claude` command on the computer. Add the word `spanish` when giving someone access, and Village Elder listens and replies in Spanish but saves in English. Their app is in that language too, using translations that are made once and kept.
 
 ## A helper's own agent
 
@@ -60,7 +74,7 @@ A parent can ask for a weekly summary of the things they care about, which arriv
 
 ## Reminders
 
-Each person can turn on phone notifications in the app, and change the time by saying so. The nanny starts with 3 PM on weekdays, and parents with 8 PM every day. The notification opens the app. It never mentions a child, because it appears on a locked screen. On an iPhone, the page has to be saved to the Home Screen first.
+The program can send each person a phone notification at a time they choose, but the app doesn't have a button to turn this on at the moment. The notification opens the app. It never mentions a child, because it appears on a locked screen. On an iPhone, the page has to be saved to the Home Screen first.
 
 `push.js` sends them through Apple's, Google's, Mozilla's or Microsoft's notification service, using the `web-push` package. The times follow the clock of the computer that runs the program.
 
@@ -70,6 +84,6 @@ It has no photos yet. Phones can't reach it until it has a public HTTPS address,
 
 Before the first change each day, a copy of the record is saved in a `backups` folder beside it, and the newest 30 are kept. To restore one, stop the program, copy it over the record and start the program again. The copies are on the same computer, so keep another copy somewhere else.
 
-Story times are off until you choose your own library. [`guides/story-times.md`](../guides/story-times.md) explains how.
+Story times are off until you choose your own library. [`guides/story-times.md`](../guides/story-times.md) explains how. The app then checks the calendar twice a day and shows the next eight days, leaving out times that clash with naps and school. Set `LIBRARY_NEARBY` to list only the closest branches.
 
 The meal checks look for words that suggest an allergen or a common choking hazard. They can miss things, so a person must still check labels and how food is cut.

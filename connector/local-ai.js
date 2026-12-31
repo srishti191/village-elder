@@ -1,6 +1,7 @@
 // The two helpers that do the listening and the sorting. Speech becomes text on
-// this computer. The text then goes to Claude, which has no tools here: it can
-// only hand back an answer in the shape we asked for.
+// this computer. The text then goes to Claude, which can only hand
+// back an answer in the shape we asked for. It has no tools, except that it can
+// search the web when it answers a question.
 import { execFile } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
@@ -36,9 +37,9 @@ export async function transcribe(audio, names = [], language) {
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
-export async function askClaude({ rules, about, shape }) {
+export async function askClaude({ rules, about, shape, tools = [] }) {
   const { $schema, ...schema } = z.toJSONSchema(shape);
-  const out = await run('claude', ['-p', '--model', MODEL, '--system-prompt', rules, '--json-schema', JSON.stringify(schema), '--output-format', 'json', '--tools', '', '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence'], { input: JSON.stringify(about), cwd: tmpdir() });
+  const out = await run('claude', ['-p', '--model', MODEL, '--system-prompt', rules, '--json-schema', JSON.stringify(schema), '--output-format', 'json', '--tools', [...new Set(tools.map((t) => t.split('(')[0]))].join(','), ...(tools.length ? ['--allowedTools', tools.join(',')] : []), '--strict-mcp-config', '--setting-sources', '', '--no-session-persistence'], { input: JSON.stringify(about), cwd: tmpdir(), timeout: tools.length ? 180_000 : 120_000 });
   const answer = JSON.parse(out);
   if (answer.is_error || !answer.structured_output) throw new Error(`Claude gave no answer (${answer.api_error || answer.subtype || 'unknown'})`);
   return shape.parse(answer.structured_output);
