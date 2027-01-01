@@ -95,7 +95,7 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
       if (tooMany(person)) return send('Too many notes today', 429);
       const audio = Buffer.from(await req.arrayBuffer());
       let words;
-      try { words = await hear(audio, [...store.data.children, ...(store.data.pets || []), ...store.data.people].map((x) => x.name), person.language); } catch (e) { console.error('A recording could not be read:', e.message.slice(0, 200)); return send('Could not listen to that', 500); }
+      try { words = await hear(audio, [...[...store.data.children, ...(store.data.pets || []), ...store.data.people].map((x) => x.name), ...new Set(store.data.children.flatMap((c) => store.dailyFor(person, c).map((x) => x.text)))], person.language); } catch (e) { console.error('A recording could not be read:', e.message.slice(0, 200)); return send('Could not listen to that', 500); }
       if (!/\p{L}/u.test(words)) return send('No words', 422);
       store.load();
       const note = addNote(store, person, words, url.searchParams.get('in'));

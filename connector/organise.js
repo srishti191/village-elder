@@ -11,7 +11,7 @@ const RULES = `You sort a spoken or typed note about a family's children into th
 
 Entries
 - Make one entry for each separate thing: each meal or snack, each poop, each outing, each illness, and so on. Split a sentence that covers several.
-- Use the right child. "Both", "they" or "the kids" means every child it plainly covers, in one entry. Transcription mangles names, so match a name that sounds alike.
+- Use the right child. "Both", "they" or "the kids" means every child it plainly covers, in one entry. Transcription mangles names, so match a name that sounds alike, even when it came out as an ordinary word, such as "fed on" for "fed Anna". It also mixes up words that sound the same, such as "eight" for "ate".
 - Write each entry as a short, plain English sentence that keeps the speaker's details, whatever language they used. Don't judge, guess, advise or add anything.
 - Give the time that was said. If only a part of the day was said, use a sensible time: breakfast 07:30, morning 10:00, lunch 12:00, afternoon 15:00, dinner 18:00. A bare hour means the hour that fits a child's waking day, so a poop or lunch "around one" was at 13:00, not 01:00, unless they were talking about the night. If nothing suggests a time, use the time now. Never give a time in the future. If the likely time is still to come, use the time now.
 - Milk, formula, water and other drinks go under Drinks, with oz if it was said. Convert ml to ounces.
@@ -62,7 +62,7 @@ Reminder
 - Only when the speaker asks to change their own daily reminder. Give the time as HH:MM on a 24-hour clock. Give days, with Sunday as 0, only if they named days.
 
 Daily reminders
-- If someone says they gave or did something that is in daily_reminders, always put its id in daily_done, whatever time of day it is. Match by what was given, such as the name of the medicine. The tick is the record, so don't make an entry for it as well.
+- If someone says they gave or did something that is in daily_reminders, always put its id in daily_done, whatever time of day it is. Match by what was given, such as the name of the medicine, and allow for a name that was misheard. If a different medicine was heard that only sounds a little like one in the list, ask which it was rather than guessing. The tick is the record, so don't make an entry for it as well.
 
 Library books
 - If someone says that they took library books back, put the ids in returned. "The library books" means every one on the list.

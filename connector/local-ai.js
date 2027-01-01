@@ -21,19 +21,23 @@ const run = (command, args, { input, ...options } = {}) => new Promise((resolve,
   child.stdin.end(input);
 });
 
-// Given silence, a speech model may just repeat the names it was told to expect.
-export const onlyNames = (words, names) => !/\p{L}/u.test(names.reduce((left, n) => left.replaceAll(new RegExp(`(?<!\\p{L})${n.replace(/[^\p{L}\s'-]/gu, '.')}(?!\\p{L})`, 'giu'), ''), words));
+// Given silence, a speech model may read back the whole list of words it was told
+// to expect. A single name is a real answer, such as the reply to "Who ate it?".
+const plain = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
+export const onlyList = (words, expected) => !/\p{L}/u.test(words) || (expected.length > 1 && plain(words) === plain(expected.join('')));
 
-// The recording is deleted as soon as it has been turned into words.
-export async function transcribe(audio, names = [], language) {
+// The recording is deleted as soon as it has been turned into words. "expected"
+// holds the names and products this family says, which the model would otherwise
+// misspell. Half a second of silence at each end keeps very short replies clear.
+export async function transcribe(audio, expected = [], language) {
   const dir = mkdtempSync(join(tmpdir(), 'village-'));
   try {
     const at = (f) => join(dir, f);
     writeFileSync(at('in'), audio, { mode: 0o600 });
-    writeFileSync(at('names.txt'), names.join('\n'));
-    await run('ffmpeg', ['-v', 'error', '-protocol_whitelist', 'file', '-format_whitelist', 'matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,ogg,wav', '-i', at('in'), '-t', '900', '-vn', '-ac', '1', '-ar', '16000', at('voice.wav')]);
-    const words = (await run('handy-transcribe', [...(language === 'Spanish' ? ['-m', 'Qwen3-ASR-0.6B', '-l', 'es'] : ['-m', 'parakeet-unified-en-0.6b']), ...(names.length ? ['--custom-words', at('names.txt')] : []), at('voice.wav')])).trim();
-    return onlyNames(words, names) ? '' : words;
+    writeFileSync(at('names.txt'), expected.join('\n'));
+    await run('ffmpeg', ['-v', 'error', '-protocol_whitelist', 'file', '-format_whitelist', 'matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,ogg,wav', '-i', at('in'), '-t', '900', '-vn', '-af', 'adelay=500:all=1,apad=pad_dur=0.5', '-ac', '1', '-ar', '16000', at('voice.wav')]);
+    const words = (await run('handy-transcribe', ['-m', 'Qwen3-ASR-0.6B', '-l', language === 'Spanish' ? 'es' : 'en', ...(expected.length ? ['--custom-words', at('names.txt')] : []), at('voice.wav')])).trim();
+    return onlyList(words, expected) ? '' : words;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 

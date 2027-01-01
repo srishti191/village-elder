@@ -14,7 +14,7 @@ import { translateNew } from './state.js';
 import { notify, sendDue, validSubscription } from './push.js';
 import { limitedArgs } from './helper-agent.js';
 import { listen } from './listen.js';
-import { onlyNames } from './local-ai.js';
+import { onlyList } from './local-ai.js';
 import { checkMeals, EMERGENCY } from './rules.js';
 import { openStore } from './store.js';
 import { clashes, suitsAge } from './storytimes.js';
@@ -617,10 +617,10 @@ test('a recording arrives over the network undamaged', async () => {
   } finally { server.close(); server.closeAllConnections(); }
 });
 
-test('silence is not mistaken for a list of names', () => {
+test('silence is not mistaken for words, and a single name is an answer', () => {
   const names = ['Maya', 'Leo', 'Rosa'];
-  for (const t of ['Maya Leo Rosa.', ' . ', '']) assert.ok(onlyNames(t, names), t);
-  for (const t of ['Maya ate.', 'Leonardo', 'Sí']) assert.ok(!onlyNames(t, names), t);
+  for (const t of ['Maya Leo Rosa.', ' . ', '']) assert.ok(onlyList(t, names), t);
+  for (const t of ['Maya.', 'Maya Leo', 'Maya ate.', 'Leonardo', 'Sí']) assert.ok(!onlyList(t, names), t);
 });
 
 test("each child gets a page for the day, and a new focus rewrites it", async () => {
