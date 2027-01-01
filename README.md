@@ -20,6 +20,8 @@ These pages show the app, how a voice note becomes a saved record, and how the m
 - **Plans** meals, activities and library story times, and checks meals for recorded allergies and common choking hazards.
 - **Looks after pets too,** with their vaccines, exams and weights.
 - **Shows a few things for today** for each child, and keeps everything else in a menu.
+- **Looks back and ahead each week,** with how each child's week went, one focus and a few expert tips.
+- **Gives the grown-ups a quiet minute.** The Breathe button has a slow breath, and a quotation, a grounding exercise and a small way to rest that change each day.
 - **Asks how the day went,** and lets people just talk.
 
 It supports a family's judgement. It isn't medical care, and its safety checks can miss things.

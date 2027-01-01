@@ -30,6 +30,7 @@ ${EXPERT_RULE}
   - "skill": one skill to help this child with this week, and how to practice it today. Keep the skill from the last page for about a week, unless the focus or the days since then call for another, but give a new way to practice it.
     If school_concern isn't null and the family has set no focus, the skill card, or the feeling card if there is no skill card, must teach what to do instead of that exact trouble, even during potty training, practiced at home in the same kind of moment. For grabbing a toy, that means waiting for and taking turns with a wanted toy, not a different skill. Keep it for at least a week. Let the feeling and the play card help with it too. Never shame the child, and don't retell the incident.
   - "play": one thing to play together for five to ten minutes, with things found in any home. Two play cards must be different kinds of play. Don't repeat recent_games, but every few days you may bring back one of loved_games or build on it.
+- focus_this_week, if given, comes from the weekly overview. Let at least one card or skill serve it, unless the family has set a different focus.
 - If the family has set a focus, the cards and the skills should serve it. If it names two things, such as talking and walking, give each its own skill card, and practice both among the skills. With a baby, a skill card is something to do together today, one small step on from what they can do now. Encourage, never drill, and never hold up a baby's hands to make them walk before they pull up and stand by themselves.
 - cards_staying are on the page already, so make the new ones different. replacing lists the cards that these new ones replace. If one was done, offer the next small step or something new. If nobody did it, offer something easier or quite different. Each card has to be something a person can do and then check off.
 - Fit the child's age and what they are learning. Everything a baby plays with must be too big to fit in the mouth, and an adult stays close.
@@ -78,7 +79,7 @@ async function childPage({ store, ask, c, today, kinds, staying, replacing }) {
   const page = await ask({ rules: CHILD, shape, about: {
     today, weekday: new Date(`${today}T12:00`).toLocaleDateString('en-US', { weekday: 'long' }),
     child: { name: c.name, age: ageText(c.birth_date), allergies: c.allergies, daily_times: c.busy, instructions: (c.care || []).map((x) => x.text), health_points: summaries(c).map((s) => s.summary), brothers_and_sisters: store.data.children.filter((x) => x !== c).map((x) => ({ name: x.name, age: ageText(x.birth_date) })) },
-    kinds_allowed: kinds, how_many_cards: kinds.length, how_many_meals: meals, family_focus: c.focus?.text || null,
+    kinds_allowed: kinds, how_many_cards: kinds.length, how_many_meals: meals, family_focus: c.focus?.text || null, focus_this_week: store.data.week?.kids.find((k) => k.id === c.id)?.focus.title,
     from_school: updates.filter((u) => u.topic === 'School').map(({ when, text }) => ({ when, text })),
     lately: updates.filter((u) => u.topic !== 'School').map(({ when, topic, text, amount }) => ({ when, topic, text, amount })),
     milestones_marked: listFor(c).filter((m) => m.status !== 'not marked').map(({ text, status }) => ({ text, status })),

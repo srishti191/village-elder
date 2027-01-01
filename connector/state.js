@@ -2,6 +2,7 @@
 // that person may see.
 import { createHash } from 'node:crypto';
 import * as z from 'zod/v4';
+import { calmFor } from './calm.js';
 import { languageOf, wordsIn } from './dictionary.js';
 import { EXPERTS, tipsFor } from './experts.js';
 import { listFor, milestoneText } from './milestones.js';
@@ -85,7 +86,8 @@ export function stateFor(store, person) {
   return {
     me: { name: person.name, role: person.role, language: person.language || 'English', weekly: !!person.weekly },
     today, check_in: checkInDue(store, person) ? checkInEvery(person) : null,
-    coming: coming.map(soon),
+    coming: coming.map(soon), calm: calmFor(today, person.language === 'Spanish'),
+    week: store.data.week && { on: store.data.week.on, kids: store.data.week.kids.filter((k) => store.child(k.id)).map((k) => ({ id: k.id, went: k.went.map(t), focus: { title: t(k.focus.title), why: t(k.focus.why) }, tips: k.tips.map((x) => ({ text: t(x.text), expert: x.expert })), see_doctor: t(k.see_doctor) })) },
     shopping: store.shopping().needed.map(need), got: store.shopping().ordered.filter((x) => x.ordered_at > new Date(Date.now() - 864e5).toISOString()).map((x) => ({ id: x.id, item: t(x.item), by: x.ordered_by })),
     experts: EXPERTS.map((e) => ({ name: e.name, who: t(e.who), helps_with: t(e.helps_with), site: e.site })),
     children: store.data.children.map((c) => {
@@ -141,6 +143,7 @@ export async function translateNew({ store, ask }) {
       for (const person of store.data.people.filter((p) => p.language === language)) {
         const s = stateFor({ ...store, data: { ...store.data, translations: {} } }, person);
         for (const x of s.coming) add(x.what);
+        for (const k of s.week?.kids || []) add(...k.went, k.focus.title, k.focus.why, ...k.tips.map((x) => x.text), k.see_doctor);
         for (const x of s.experts) later(x.who, x.helps_with);
         for (const x of s.shopping) add(x.item, x.details);
         for (const c of [...s.children, ...s.pets]) add(c.focus, ...c.ideas.flatMap((x) => [x.title, x.text]), ...(c.page?.cards || []).flatMap((x) => [x.title, x.text]), ...(c.page?.meals || []).flatMap((m) => [m.name, m.how]), ...(c.page?.skills || []).flatMap((x) => [x.title, x.how]), ...(c.page?.talk ? [...c.page.talk.about, ...c.page.talk.ask, c.page.talk.how] : []), c.page?.know);

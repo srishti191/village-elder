@@ -22,6 +22,8 @@ import { clashes, suitsAge } from './storytimes.js';
 import { localTime } from './tools.js';
 import { readMail } from './mail.js';
 import { writeToday } from './today.js';
+import { calmFor } from './calm.js';
+import { lastDue, writeWeek } from './week.js';
 import { sendWeekly } from './weekly.js';
 
 const base = 'http://test.local';
@@ -782,6 +784,47 @@ test("each child gets a page for the day, and a new focus rewrites it", async ()
   assert.equal(f.store.find('Leo').focus, undefined);
   const ideas = (await f.nanny.state()).children.find((c) => c.name === 'Leo').ideas;
   assert.deepEqual([ideas[0].title, ideas[0].loved, ideas.filter((x) => x.title === game).length], [game, true, 1]);
+  await f.end();
+});
+
+test('the weekly overview is shared, comes on Sunday and keeps private things out', async () => {
+  const f = await family(), asked = [];
+  await f.nanny.call('add_update', { children: ['Leo'], topic: 'New skill', text: 'Waved goodbye.' });
+  await f.mom.call('add_update', { children: ['Leo'], topic: 'Health', text: 'SECRET worry.', parents_only: true });
+  const names = (q) => q.shape.shape.children.element.shape.tips.element.shape.expert.unwrap().options;
+  const ask = async (q) => { asked.push(q.about); return q.shape.parse({ children: q.about.children.map((c) => ({ went: [`${c.name} had a week.`], focus: { title: `Focus ${asked.length}`, why: 'It helps.' }, tips: [1, 2, 3].map((n) => ({ text: `Tip ${n}`, expert: n === 1 ? names(q)[0] : null })), see_doctor: null })) }); };
+  const at = (d, h) => new Date(2027, 0, d, h); // January 3, 2027 is a Sunday.
+  assert.equal(+lastDue(at(6, 9)), +at(3, 16));
+  assert.equal(+lastDue(at(3, 15)), +new Date(2026, 11, 27, 16));
+  assert.equal((await f.mom.state()).week, undefined);
+  await writeWeek({ store: f.store, ask, now: at(2, 9) }); // The first one doesn't wait for Sunday.
+  await writeWeek({ store: f.store, ask, now: at(3, 15) });
+  assert.equal(asked.length, 1);
+  assert.ok(!JSON.stringify(asked).includes('SECRET'));
+  await writeWeek({ store: f.store, ask, now: at(3, 16) });
+  await writeWeek({ store: f.store, ask, now: at(9, 9) });
+  assert.equal(asked.length, 2);
+  for (const p of [f.mom, f.nanny]) assert.deepEqual((await p.state()).week.kids.map((k) => [k.focus.title, k.tips.length]), [['Focus 2', 3], ['Focus 2', 3]]);
+  // A parent's new focus changes the page without waiting a week.
+  f.store.find('Leo').focus = { text: 'Waving', by: 'Mom', at: at(9, 10).toISOString() };
+  await writeWeek({ store: f.store, ask, now: at(9, 11) });
+  assert.equal(asked.at(-1).children.find((c) => c.name === 'Leo').family_focus, 'Waving');
+  // If it can't be written, the last one stays.
+  await writeWeek({ store: f.store, ask: async () => { throw new Error('x'); }, now: at(10, 17) });
+  assert.equal(f.store.data.week.kids[0].focus.title, 'Focus 3');
+  await f.end();
+});
+
+test('the quiet screen is new each day, in both languages', async () => {
+  const days = Array.from({ length: 28 }, (_, n) => new Date(Date.UTC(2027, 0, 1 + n, 12)).toISOString().slice(0, 10));
+  for (const spanish of [false, true]) {
+    const all = days.map((d) => calmFor(d, spanish));
+    assert.equal(new Set(all.map((x) => x.quote)).size, 28);
+    assert.ok(all.every((x, n) => x.by && x.ground.title && x.ground.how && x.rest && (!n || (x.rest !== all[n - 1].rest && x.ground.title !== all[n - 1].ground.title))));
+  }
+  assert.notEqual(calmFor(days[0]).quote, calmFor(days[0], true).quote);
+  const f = await family();
+  assert.ok((await f.nanny.state()).calm.quote);
   await f.end();
 });
 

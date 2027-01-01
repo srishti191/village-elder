@@ -11,6 +11,7 @@ import { translateNew } from './state.js';
 import { openStore } from './store.js';
 import { refreshStoryTimes } from './storytimes.js';
 import { writeToday } from './today.js';
+import { writeWeek } from './week.js';
 import { sendWeekly } from './weekly.js';
 
 const store = openStore(STORE);
@@ -20,6 +21,7 @@ const jobs = {
   Answering: () => answerQuestions({ store, ask: askClaude }),
   'Story times': () => refreshStoryTimes({ store }),
   "Today's pages": () => writeToday({ store, ask: askClaude }),
+  'Weekly overview': () => writeWeek({ store, ask: askClaude }),
   Mail: () => readMail({ store, ask: askClaude }),
   Translating: () => translateNew({ store, ask: askClaude }),
   'Weekly summaries': () => sendWeekly({ store, base: BASE, ask: askClaude }),
