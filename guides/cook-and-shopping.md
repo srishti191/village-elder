@@ -16,7 +16,9 @@ Use `resources/food.md` for how to cut and serve foods by age.
 
 Send a short message that is ready to copy: the dishes, any special instructions, and what to buy. Send it early enough for someone to shop. Leave out children's health details and anything else the cook doesn't need.
 
-The app writes this message too. It needs a file called `family-meals.md` in the family's notes, saying how many dishes the cook makes, what the family eats and what to avoid. From each Friday a parent finds next week's message under Errands, changes it by talking, and sends it from their own WhatsApp. The app checks it against the children's allergies and keeps their names out of it.
+The app helps with this too. It needs a file called `family-meals.md` in the family's notes, saying what the cook makes, what the family eats and what to avoid. From each Friday a parent finds dishes for next week under Errands, picks some, and sends the picks from their own WhatsApp. They can ask for other dishes by talking. The app checks the dishes against the children's allergies and keeps their names out of it.
+
+A line in the same file, such as `Shops: Costco, Indian store`, makes the app group the groceries by shop.
 
 ## Shopping
 

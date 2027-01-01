@@ -17,6 +17,7 @@ import { listen } from './listen.js';
 import { expected, forget, learn, putRight, safeFix, wordsIn } from './dictionary.js';
 import { onlyList, readOut } from './local-ai.js';
 import { cookText, cookWeek, writeCook } from './cook.js';
+import { sortShops } from './shops.js';
 import { checkMeals, EMERGENCY } from './rules.js';
 import { openStore } from './store.js';
 import { clashes, suitsAge } from './storytimes.js';
@@ -176,7 +177,7 @@ test('the nanny asks for things and a parent orders them together', async () => 
   await f.nanny.call('change_shopping_item', { id: eggs().id, details: 'Two dozen' });
   assert.equal(eggs().details, 'Two dozen');
   addNote(f.store, f.store.data.people.find((p) => p.name === 'Rosa'), 'No eggs');
-  await sortNotes({ store: f.store, ask: async (x) => x.shape.parse(sorted({ shopping_changes: [{ id: eggs().id, item: null, details: null, list: null, urgent: null, remove: true }] })) });
+  await sortNotes({ store: f.store, ask: async (x) => x.shape.parse(sorted({ shopping_changes: [{ id: eggs().id, item: null, details: null, list: null, urgent: null, shop: null, remove: true }] })) });
   assert.equal(eggs(), undefined);
   await f.nanny.web('/tell/undo', { id: (await f.nanny.state()).talk.at(-1).id });
   assert.equal(eggs().details, 'Two dozen');
@@ -1000,17 +1001,21 @@ test('a possible allergy said in the chat joins the list, and only a parent clea
 test("the cook's message is written each week, checked, changed by talking and sent by a parent", async () => {
   const at = (d) => new Date(`${d}T08:00`);
   assert.deepEqual(['2027-01-01', '2027-01-03', '2027-01-04', '2027-01-07', '2027-01-08'].map((d) => cookWeek(at(d))), ['2027-01-04', '2027-01-04', '2027-01-04', '2027-01-04', '2027-01-11']);
-  const dish = (name, ...ingredients) => ({ name, note: null, ingredients: ingredients.length ? ingredients : ['Paneer'] });
+  const dish = (name, ...ingredients) => ({ name, ingredients: ingredients.length ? ingredients : ['Paneer'], picked: false });
   const asked = [], replies = [];
   const ask = async (q) => { if (q.about.family_notes) { asked.push(q.about); return q.shape.parse(replies.shift()); } return q.shape.parse('question' in q.about ? { kind: 'chat', answer: 'Ok.', used: [], sources: [] } : sorted({ cook_change: 'Swap the palak paneer for dal.' })); };
   const f = await family(calendar, undefined, { ask }), now = new Date(), rules = 'Two dishes. Keep it mild.';
   f.store.find('Leo').allergies.push('Peanuts');
   await writeCook({ store: f.store, ask, now, rules: '' }); assert.equal(f.store.data.cook, undefined); // No notes about food, no message.
-  const good = { dishes: [dish('Palak paneer'), dish('Chicken curry', 'Chicken')], notes: ['Keep it mild.'], buy: ['Spinach', 'Chicken'] };
-  replies.push({ ...good, dishes: [dish('Chaat', 'Roasted peanuts')] }, { ...good, notes: ['Leo likes it soft.'] }, good);
+  const good = { dishes: [dish('Palak paneer'), dish('Chicken curry', 'Chicken')] };
+  replies.push({ ...good, dishes: [dish('Chaat', 'Roasted peanuts')] }, { dishes: [dish('Soft dal for Leo')] }, good);
   await writeCook({ store: f.store, ask, now, rules });
   assert.match(asked[1].this_was_wrong[0], /allergy/); assert.match(asked[2].this_was_wrong[0], /names Leo/);
-  assert.equal((await f.mom.state()).cook.text, 'Menu:\nPalak paneer\nChicken curry\n\nKeep it mild.\n\nTo buy:\nSpinach\nChicken');
+  assert.deepEqual([(await f.mom.state()).cook.text, (await f.mom.state()).cook.dishes.length], ['', 2]); // Nothing is sent until something is picked.
+  assert.equal((await f.nanny.web('/cook/pick', { name: 'Chicken curry', done: '1' })).status, 404);
+  assert.equal((await f.mom.web('/cook/pick', { name: 'Pizza', done: '1' })).status, 400);
+  for (const name of ['Palak paneer', 'Chicken curry']) await f.mom.web('/cook/pick', { name, done: '1' });
+  assert.equal((await f.mom.state()).cook.text, 'Menu:\nPalak paneer\nChicken curry');
   assert.equal((await f.nanny.state()).cook, null);
   await writeCook({ store: f.store, ask, now, rules }); assert.equal(asked.length, 3); // Once a week.
   assert.equal((await f.nanny.web('/cook/sent', { done: '1' })).status, 404);
@@ -1019,9 +1024,9 @@ test("the cook's message is written each week, checked, changed by talking and s
   await f.mom.web('/ask', { text: 'Swap the palak paneer for dal' }); await settle();
   const note = (await f.mom.state()).talk.at(-1);
   assert.deepEqual([note.saved[0].topic, (await f.mom.state()).cook.changing], ['Cook', true]);
-  replies.push({ ...good, dishes: [dish('Dal', 'Moong dal'), good.dishes[1]] });
+  replies.push({ ...good, dishes: [{ ...dish('Dal', 'Moong dal'), picked: true }, good.dishes[1]] });
   await writeCook({ store: f.store, ask, now, rules });
-  assert.equal(asked.at(-1).message_now.dishes[0].name, 'Palak paneer');
+  assert.equal(asked.at(-1).menu_now[0].name, 'Palak paneer');
   const after = (await f.mom.state()).cook; assert.ok(after.text.includes('Dal') && !after.changing && !after.sent); // A new message hasn't been sent yet.
   await f.mom.web('/tell/undo', { id: note.id }); assert.ok((await f.mom.state()).cook.text.includes('Palak paneer'));
   // Next week's doesn't repeat this one.
@@ -1029,5 +1034,32 @@ test("the cook's message is written each week, checked, changed by talking and s
   replies.push(good, { ...good, dishes: [dish('Aloo gobi', 'Potato')] });
   await writeCook({ store: f.store, ask, now: later, rules });
   assert.match(asked.at(-1).this_was_wrong[0], /last menu/); assert.equal(f.store.data.cook.past[0].dishes.length, 2);
+  await f.end();
+});
+
+test('someone who switches languages is heard both ways', async () => {
+  const asked = [], heard = [], ask = async (q) => { if ('question' in q.about) return q.shape.parse({ kind: 'chat', answer: 'Ok.', used: [], sources: [] }); asked.push(q.about); return q.shape.parse(sorted({ fixed_note: 'Cilantro and sweet potatoes', shopping: [{ item: 'Sweet potatoes', details: '', urgent: false, list: 'groceries' }] })); };
+  const f = await family(calendar, undefined, { ask, hear: async (a, names, language) => { heard.push(language); return language === 'any' ? 'Cilantro and sweet potatoes' : 'Cilantro anden suet potitos'; } });
+  const voice = async (who) => { await f.app(new Request(`${base}/voice`, { method: 'POST', headers: { cookie: `ve=${who.phone}`, origin: base, 'content-length': '3' }, body: 'abc' })); await settle(); };
+  await voice(f.nanny); assert.deepEqual([heard.length, asked[0].also_heard_as], [1, undefined]); // She uses the app in English.
+  f.store.data.people.find((p) => p.role === 'nanny').language = 'Spanish';
+  await voice(f.nanny);
+  assert.deepEqual([heard.slice(1), asked[1].note, asked[1].also_heard_as], [['Spanish', 'any'], 'Cilantro anden suet potitos', 'Cilantro and sweet potatoes']);
+  const note = f.store.data.notes.at(-1); assert.deepEqual([note.text, note.other], ['Cilantro and sweet potatoes', undefined]);
+  await f.end();
+});
+
+test('groceries are put under the shop where the family buys them, once', async () => {
+  const asked = [], ask = async (q) => { asked.push(q.about.items.map((x) => x.item)); return q.shape.parse({ items: q.about.items.map((x) => ({ id: x.id, shop: x.item === 'Bhindi' ? 'Indian store' : 'Costco' })) }); };
+  const f = await family(), rules = 'Food notes.\nShops: Costco, Indian store\n', add = (item, list = 'groceries') => f.store.addShopping({ name: 'Mom' }, { item, list });
+  const shown = async () => Object.fromEntries((await f.nanny.state()).shopping.map((x) => [x.item, x.shop]));
+  add('Eggs'); add('Bhindi'); add('Wipes', 'baby');
+  await sortShops({ store: f.store, ask, rules: 'No shops here.' }); assert.equal(asked.length, 0);
+  await sortShops({ store: f.store, ask, rules });
+  assert.deepEqual([asked, await shown()], [[['Eggs', 'Bhindi']], { Eggs: 'Costco', Bhindi: 'Indian store', Wipes: undefined }]);
+  await sortShops({ store: f.store, ask, rules }); assert.equal(asked.length, 1);
+  const eggs = f.store.data.shopping.find((x) => x.item === 'Eggs').id;
+  f.store.changeShopping({ name: 'Mom' }, { id: eggs, shop: 'Indian store' }); assert.equal((await shown()).Eggs, 'Indian store');
+  f.store.changeShopping({ name: 'Mom' }, { id: eggs, shop: 'Somewhere' }); assert.equal((await shown()).Eggs, 'Indian store');
   await f.end();
 });

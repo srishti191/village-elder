@@ -10,6 +10,7 @@ import { readMail } from './mail.js';
 import { sendDue } from './push.js';
 import { translateNew } from './state.js';
 import { openStore } from './store.js';
+import { sortShops } from './shops.js';
 import { refreshStoryTimes } from './storytimes.js';
 import { writeToday } from './today.js';
 import { writeWeek } from './week.js';
@@ -24,6 +25,7 @@ const jobs = {
   "Today's pages": () => writeToday({ store, ask: askClaude }),
   'Weekly overview': () => writeWeek({ store, ask: askClaude }),
   "Cook's message": () => writeCook({ store, ask: askClaude }),
+  Shops: () => sortShops({ store, ask: askClaude }),
   Mail: () => readMail({ store, ask: askClaude }),
   Translating: () => translateNew({ store, ask: askClaude }),
   'Weekly summaries': () => sendWeekly({ store, base: BASE, ask: askClaude }),

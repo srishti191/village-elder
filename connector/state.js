@@ -34,7 +34,7 @@ export function stateFor(store, person) {
   const known = store.data.translations?.[person.language] || {};
   const t = (s) => (s && known[key(s)]) || s;
   const line = (u) => ({ id: u.id, children: u.child_ids, topic: u.topic, text: t(u.text), amount: u.amount, oz: u.oz, stool: u.stool, where: u.where, times: u.times, when: u.when, by: u.by, private: u.parents_only, mine: parent || u.by_id === person.id });
-  const need = (x) => ({ id: x.id, item: t(x.item), details: t(x.details), urgent: x.urgent, list: x.list || 'home', by: x.by, mine: x.by === person.name });
+  const need = (x) => ({ id: x.id, item: t(x.item), details: t(x.details), urgent: x.urgent, list: x.list || 'home', ...(x.list === 'groceries' ? { shop: store.data.shop_of?.[x.item.toLowerCase()] } : {}), by: x.by, mine: x.by === person.name });
   const soon = (x) => ({ id: x.id, children: x.child_ids, what: t(x.what), start: x.start, arrive_by: x.arrive_by, where: x.where, private: x.parents_only });
   const ideas = (c) => [...(c.loved || []).map((x) => ({ ...x, loved: true })), ...(c.ideas || []).filter((x) => !(c.loved || []).some((y) => y.title === x.title))].map((x) => ({ key: x.title, loved: x.loved, title: t(x.title), text: t(x.text) }));
   const page = (c) => c.today && {
@@ -92,7 +92,8 @@ export function stateFor(store, person) {
     today, check_in: checkInDue(store, person) ? checkInEvery(person) : null,
     coming: coming.map(soon), calm: calmFor(today, person.language === 'Spanish'),
     week: store.data.week && { on: store.data.week.on, kids: store.data.week.kids.filter((k) => store.child(k.id)).map((k) => ({ id: k.id, went: k.went.map(t), focus: { title: t(k.focus.title), why: t(k.focus.why) }, tips: k.tips.map((x) => ({ text: t(x.text), expert: x.expert })), see_doctor: t(k.see_doctor) })) },
-    cook: parent && store.data.cook ? { week: store.data.cook.week, text: cookText(store.data.cook), sent: store.data.cook.sent && { by: store.data.cook.sent.by, at: localTime(new Date(store.data.cook.sent.at)) }, changing: !!store.data.cook.change } : null,
+    cook: parent && store.data.cook ? { week: store.data.cook.week, dishes: store.data.cook.dishes.map((d) => ({ name: d.name, picked: !!d.picked })), text: cookText(store.data.cook), sent: store.data.cook.sent && { by: store.data.cook.sent.by, at: localTime(new Date(store.data.cook.sent.at)) }, changing: !!store.data.cook.change } : null,
+    shops: (store.data.shops || []).map((name) => ({ name, label: t(name) })),
     shopping: store.shopping().needed.map(need), got: store.shopping().ordered.filter((x) => x.ordered_at > new Date(Date.now() - 864e5).toISOString()).map((x) => ({ id: x.id, item: t(x.item), by: x.ordered_by })),
     experts: EXPERTS.map((e) => ({ name: e.name, who: t(e.who), helps_with: t(e.helps_with), site: e.site })),
     children: store.data.children.map((c) => {
@@ -151,6 +152,7 @@ export async function translateNew({ store, ask }) {
         for (const k of s.week?.kids || []) add(...k.went, k.focus.title, k.focus.why, ...k.tips.map((x) => x.text), k.see_doctor);
         for (const x of s.experts) later(x.who, x.helps_with);
         for (const x of s.shopping) add(x.item, x.details);
+        for (const x of s.shops) add(x.name);
         for (const c of [...s.children, ...s.pets]) add(c.focus, ...c.ideas.flatMap((x) => [x.title, x.text]), ...(c.page?.cards || []).flatMap((x) => [x.title, x.text]), ...(c.page?.meals || []).flatMap((m) => [m.name, m.how]), ...(c.page?.skills || []).flatMap((x) => [x.title, x.how]), ...(c.page?.talk ? [...c.page.talk.about, ...c.page.talk.ask, c.page.talk.how] : []), c.page?.know);
         for (const x of s.got) add(x.item);
         for (const p of s.pets) add(p.kind, p.breed, ...p.facts.flatMap((f) => [f.label, f.text]), ...p.care.flatMap((x) => [x.item, x.note]), ...p.updates.map((u) => u.text));

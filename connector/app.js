@@ -1,5 +1,6 @@
 // Decides who is asking, then sends them to the agent tools or the family's pages.
-import { writeCook } from './cook.js';
+import { pickDish, writeCook } from './cook.js';
+import { sortShops } from './shops.js';
 import { count } from './usage.js';
 import { expected, forget, languageOf, putRight, saveWord, wordsIn } from './dictionary.js';
 import { createHash } from 'node:crypto';
@@ -33,7 +34,7 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
   const mcp = createMcpHandler(({ authInfo }) => buildServer({ store, get, person: authInfo.extra.person, pageUrl: (c) => `${base}/week/${c.id}`, joinUrl: (code) => `${base}/join#${code}` }));
   const send = (body, status = 200, headers = {}) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff', 'content-security-policy': CSP, ...(home.protocol === 'https:' ? { 'strict-transport-security': 'max-age=31536000' } : {}), ...headers } });
   // Answers don't hold up the translations, or the other way round.
-  const sort = () => { if (ask) sortNotes({ store, ask }).then(() => Promise.all([answerQuestions({ store, ask }), translateNew({ store, ask }), writeCook({ store, ask })])).catch((e) => console.error('Sorting failed:', e.message)); };
+  const sort = () => { if (ask) sortNotes({ store, ask }).then(() => Promise.all([answerQuestions({ store, ask }), translateNew({ store, ask }), writeCook({ store, ask }), sortShops({ store, ask })])).catch((e) => console.error('Sorting failed:', e.message)); };
   // Enough for any day, and a stop if something goes wrong on a phone.
   const tooMany = (person) => notesFor(store, person).filter((n) => n.at > new Date(Date.now() - 864e5).toISOString()).length >= 60;
   const phoneKey = (req) => req.headers.get('cookie')?.match(/(?:^|; )ve=([\w-]+)/)?.[1];
@@ -111,11 +112,17 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
       if (!(Number(req.headers.get('content-length')) > 0)) return send('Nothing was sent', 411);
       if (tooMany(person)) return send('Too many notes today', 429);
       const audio = Buffer.from(await req.arrayBuffer());
-      let words;
-      try { words = putRight(await hear(audio, expected(store, person), person.language), wordsIn(store.data, languageOf(person))); } catch (e) { console.error('A recording could not be read:', e.message.slice(0, 200)); return send('Could not listen to that', 500); }
+      let words, other;
+      // Someone who uses the app in another language may switch to English halfway, so that is listened for too.
+      try {
+        const list = expected(store, person), mine = wordsIn(store.data, languageOf(person));
+        const [first, second] = await Promise.all([hear(audio, list, person.language), person.language ? hear(audio, list, 'any').catch(() => '') : '']);
+        words = putRight(first, mine); other = putRight(second, [...mine, ...wordsIn(store.data, 'English')]);
+      } catch (e) { console.error('A recording could not be read:', e.message.slice(0, 200)); return send('Could not listen to that', 500); }
       if (!/\p{L}/u.test(words)) return send('No words', 422);
       store.load();
       const note = addNote(store, person, words, url.searchParams.get('in'));
+      if (other && other !== words) { note.other = other.slice(0, 20_000); store.save(); }
       count(store, person, 'notes');
       sort();
       return send(note.id, 200, { 'content-type': 'text/plain' });
@@ -166,6 +173,10 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
       if (url.pathname === '/love') store.love(id, String(form.get('title')));
       if (url.pathname === '/pet-care') for (const p of store.data.pets || []) { const x = p.care.find((y) => y.id === id); if (x) store.petCare(person, p, { item: x.item, done_on: date }); }
       return send(null, 204);
+    }
+    if (url.pathname === '/cook/pick' && person.role === 'parent' && req.method === 'POST') {
+      const form = await req.formData();
+      return send(null, pickDish(store, String(form.get('name')), form.get('done') === '1') ? 204 : 400);
     }
     if (url.pathname === '/cook/sent' && person.role === 'parent' && req.method === 'POST') {
       const done = (await req.formData()).get('done') === '1', c = store.data.cook;

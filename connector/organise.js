@@ -32,6 +32,9 @@ Misheard words
 - If the speaker says that something they said before was misheard, such as "that's wrong, I meant Leo", find the wrong word in conversation_so_far and list it with told true. Also correct the entry it led to. Otherwise told is false.
 - Never put a medicine right unless it is clearly the same name. Ask instead.
 
+Heard two ways
+- If also_heard_as is given, the speaker uses two languages, and the same recording was heard once as each. Neither is exact. Words that are nonsense in one are often right in the other, such as "suet potitos" and "sweet potatoes". Work out what was really said, and give it in fixed_note, in the language they spoke, using words from either version. One version may be a bad translation of the other, so don't record anything twice. None of this goes in misheard.
+
 Shopping
 - Add whatever has run out, is running low or was asked for. Write one item for each child when it differs by child, such as "Diapers for Maya". Mark it urgent if it has run out or will within two days. Leave out things already in the same part of the list.
 - Put each thing in one list: groceries is food and drink for the house. baby is for the children, such as diapers, wipes, formula, clothes and toys. cook is what the cook needs or asked for, or what goes into the dishes the cook will make. home is everything else, including pets.
@@ -66,10 +69,10 @@ Milestones
 - If the note shows that a child does something on their milestone list, give its id with "doing it". Use "working on it" if they are trying or have done it only once, "not yet" only if they say the child does not do it, and "not marked" to clear a mistaken mark. Match by meaning, but don't stretch. Also make an entry under New skill.
 
 Shopping changes
-- When someone changes or takes off something already on the shopping list, such as "make that two dozen eggs" or "we don't need wipes after all", give its id here. Set only what changes and use null for the rest. Don't also add it again.
+- When someone changes or takes off something already on the shopping list, such as "make that two dozen eggs" or "we don't need wipes after all", give its id here. Set only what changes and use null for the rest. shop is only for when they say which shop a grocery comes from, and must be one of shops. Don't also add it again.
 
 Cook
-- cook_change is only for a parent who says what the cook should make, or asks for a change to the cook's menu, shopping or message, such as "swap the egg curry for dal". Write all of it as one plain request in English, correcting misheard dishes. cook_menu is what the message says now. Don't put it in shopping, entries or asks as well. Otherwise null.
+- cook_change is only for a parent who says what the cook should make, chooses from the options for the cook, or asks for a change to them, such as "swap the egg curry for dal". Write all of it as one plain request in English, correcting misheard dishes. cook_options is what there is to choose from now. Something to buy is shopping, even if it is for the cook. Don't put it in shopping, entries or asks as well. Otherwise null.
 
 Ordered
 - Only when someone says that they have ordered or bought something on the shopping list. Give the ids of those items.
@@ -92,7 +95,7 @@ Asks
 Leave out small talk, private matters about adults, how the speaker is feeling, addresses, passwords and ID numbers.
 
 Question
-- Almost always null. Ask one short, friendly question only if something that matters for a child's health or safety is unclear, or if you can't tell which child something is about. In that case leave the uncertain thing out of the entries. Never ask for missing details such as amounts or times.
+- Almost always null. Ask one short, friendly question only if something that matters for a child's health or safety is unclear, or if you can't tell which child something is about, or if they plainly named something to buy and you can't make out what it was. In that last case, save the rest and ask only about that one thing. In that case leave the uncertain thing out of the entries. Never ask for missing details such as amounts or times.
 - Write the question in the language given in write_the_question_in. Everything else is always in English.
 - If an earlier note is included with a question, this note may be the answer. Use both to make the entry.`;
 
@@ -113,7 +116,7 @@ function shapeFor(store) {
     pet_care: z.array(z.object({ pet: z.string(), item: text(120), done_on: z.string().regex(/^\d{4}-\d\d-\d\d$/), next_due: z.string().regex(/^\d{4}-\d\d-\d\d$/).nullable() })).max(10),
     milestones: z.array(z.object({ child: z.enum(names), id: z.string(), status: z.enum(STATUSES) })).max(20),
     focus: z.array(z.object({ child: z.enum(names), text: text(300) })).max(6),
-    shopping_changes: z.array(z.object({ id: z.string(), item: text(120).nullable(), details: z.string().max(120).nullable(), list: z.enum(LISTS).nullable(), urgent: z.boolean().nullable(), remove: z.boolean() })).max(20),
+    shopping_changes: z.array(z.object({ id: z.string(), item: text(120).nullable(), details: z.string().max(120).nullable(), list: z.enum(LISTS).nullable(), urgent: z.boolean().nullable(), shop: z.string().max(60).nullable(), remove: z.boolean() })).max(20),
     cook_change: z.string().max(600).nullable(),
     ordered: z.array(z.string()).max(50),
     reminder: z.object({ time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), days: z.array(z.number().int().min(0).max(6)).max(7).nullable() }).nullable(),
@@ -148,7 +151,7 @@ export function checkInDue(store, person, now = new Date()) {
 
 function apply(store, person, note, sorted) {
   const said = [note.text, ...talk(store, person, note).map((x) => x.they_said)];
-  if (sorted.fixed_note !== note.text && safeFix(note.text, sorted.fixed_note, expected(store, person))) Object.assign(note, { heard: note.text, text: sorted.fixed_note });
+  if (sorted.fixed_note !== note.text && safeFix(note.text, sorted.fixed_note, [...expected(store, person), note.other || ''])) Object.assign(note, { heard: note.text, text: sorted.fixed_note });
   const now = localTime();
   const oldest = localTime(new Date(Date.now() - 8 * 864e5));
   const made = { updates: [], shopping: [], growth: [], topics: [], corrected: [], care: [], ordered: [], coming: [], cancelled: [], milestones: [], pets: [], focus: [], changed: [], daily: [], returned: [], allergies: [], learned: learn(store, person, sorted.misheard, said) };
@@ -226,7 +229,7 @@ function apply(store, person, note, sorted) {
   if (note.chat && sorted.answers_check_in && checkInDue(store, person)) note.check_in = checkInEvery(person);
   const nothing = !sorted.question && !sorted.reminder && !Object.values(made).some((x) => x?.length);
   Object.assign(note, { status: 'done', made, question: sorted.question || undefined, asks: sorted.asks || ((note.chat && nothing) || (note.check_in && person.role === 'parent') ? note.text : undefined) });
-  delete note.next_try;
+  delete note.next_try; delete note.other;
   store.save();
 }
 
@@ -303,7 +306,7 @@ export async function sortNotes({ store, ask, now = () => Date.now() }) {
       let sorted;
       try {
         sorted = await ask({ rules: RULES, shape: shapeFor(store), about: {
-          note: note.text, speaker: `${person.name}, ${person.role}`, write_the_question_in: person.language || 'English',
+          note: note.text, ...(note.other ? { also_heard_as: note.other } : {}), speaker: `${person.name}, ${person.role}`, write_the_question_in: person.language || 'English',
           said_at: `${localTime(new Date(note.at))}, ${new Date(note.at).toLocaleDateString('en-US', { weekday: 'long' })}`,
           children: kids.map((c) => ({ name: c.name, age: ageText(c.birth_date), allergies: c.allergies, milestones: Object.fromEntries(listFor(c).filter((m) => m.status !== 'doing it').map((m) => [m.id, m.text])) })),
           family_words: expected(store, person).map((word) => ({ word, misheard_as: wordsIn(store.data, languageOf(person)).filter((x) => x.word === word).flatMap((x) => [...x.heard, ...x.maybe]) })),
@@ -313,9 +316,10 @@ export async function sortNotes({ store, ask, now = () => Date.now() }) {
           already_coming_up: store.comingUp(person, localTime().slice(0, 10)).map(({ id, child_ids, what, start, arrive_by, where }) => ({ id, children: child_ids.map((c) => store.named(c)), what, start, arrive_by, where })),
           ...(note.chat && checkInDue(store, person) ? { our_check_in_question: 'How were the kids, and how are you feeling?' } : {}),
           daily_reminders: kids.flatMap((c) => store.dailyFor(person, c).filter((x) => x.done?.date !== localTime().slice(0, 10)).map((x) => ({ id: x.id, child: c.name, text: x.text, details: x.details }))),
-          ...(person.role === 'parent' && store.data.cook ? { cook_menu: store.data.cook.dishes.map((x) => x.name) } : {}),
+          ...(person.role === 'parent' && store.data.cook ? { cook_options: store.data.cook.dishes.map((x) => x.name) } : {}),
           library_books: store.loans().map(({ id, title, author }) => ({ id, title, author })),
           ...(note.shopping ? { on_the_shopping_page: true } : {}),
+          ...(store.data.shops?.length ? { shops: store.data.shops } : {}),
           shopping_list: store.shopping().needed.map(({ id, item, details, list }) => ({ id, item, details, list })),
           ...(earlier?.question ? { earlier_note: earlier.text, our_question: earlier.question } : {}),
         } });

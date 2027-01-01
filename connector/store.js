@@ -157,12 +157,14 @@ export function openStore(file) {
       return true;
     },
     // Everyone with access shares the list, so anyone can change any of it. Gives back what was there before.
-    changeShopping(person, { id, item, details, list, urgent, remove }) {
+    changeShopping(person, { id, item, details, list, urgent, shop, remove }) {
       const x = store.shopping().needed.find((y) => y.id === id);
       if (!x) return null;
       const before = { ...x };
       if (remove) data.shopping = data.shopping.filter((y) => y !== x);
       else Object.assign(x, item ? { item } : {}, details != null ? { details } : {}, list ? { list } : {}, urgent != null ? { urgent } : {});
+      // The next time it is needed, it goes under the same shop.
+      if (!remove && data.shops?.includes(shop)) (data.shop_of ||= {})[x.item.toLowerCase()] = shop;
       store.save();
       return before;
     },
