@@ -1,7 +1,7 @@
 // People say how the day went in their own words. This file does the sorting,
 // so nobody ever has to choose a category or fill in a field.
 import * as z from 'zod/v4';
-import { expected, safeFix } from './dictionary.js';
+import { expected, forget, languageOf, learn, safeFix, wordsIn } from './dictionary.js';
 import { defaultReminder } from './push.js';
 import { listFor, milestoneText, STATUSES } from './milestones.js';
 import { ageText } from './rules.js';
@@ -21,12 +21,16 @@ Entries
 - Set the amount only for food, and only when the note says how much was eaten.
 - For sleep, record only naps or nights that were unusual, and changes in the pattern. Leave out an ordinary nap.
 - Health covers fever, illness, medicine given, teething, injuries and reactions. If a food may have caused a reaction, say so in the entry.
-- If something is already recorded, leave it out. If the speaker is clearly correcting an entry marked as theirs, put its id in corrects and add the right version. If they disagree with somebody else's entry, add theirs and leave the other alone.
+- If something is already recorded, leave it out. If the speaker is clearly correcting an entry marked as theirs, put its id in corrects and add the right version. A second meal, drink or other event of the same kind is new, not a correction, unless they say that the earlier one was wrong. If they disagree with somebody else's entry, add theirs and leave the other alone.
 - Set parents_only only when a parent asks for something to be kept between the parents.
 
 Misheard words
 - family_words lists the names, products and dishes this family says, some with ways they have been misheard. Before sorting, work out which words in the note are really one of these, using the rest of the sentence. For example, after something about one child, "we finished his milk" is probably another child's name that sounds like "we", because "his" doesn't fit "we".
 - If you find any, give the whole note in fixed_note with only those words put right, and sort that version. Change nothing else, not even grammar. Otherwise use null. Leave a word alone if it makes good sense as it is.
+- misheard_as lists ways this family's words have already come out wrong. If one of those is in the note and doesn't make sense as an ordinary word there, such as "iron had yogurt" where iron is a known slip for a child's name, put it right and don't ask about it.
+- List each one you put right in misheard, with heard exactly as it stands in the note, in as few words as possible, and word as it is spelled in family_words. ordinary is true if heard is a real word or phrase that someone could say when talking about a family, such as "we", "iron" or "on", and false if it is not, such as "Kid Vam".
+- If the speaker says that something they said before was misheard, such as "that's wrong, I meant Leo", find the wrong word in conversation_so_far and list it with told true. Also correct the entry it led to. Otherwise told is false.
+- Never put a medicine right unless it is clearly the same name. Ask instead.
 
 Shopping
 - Add whatever has run out, is running low or was asked for. Write one item for each child when it differs by child, such as "Diapers for Maya". Mark it urgent if it has run out or will within two days. Leave out things already in the same part of the list.
@@ -108,6 +112,7 @@ function shapeFor(store) {
     returned: z.array(z.string()).max(80),
     answers_check_in: z.boolean(),
     fixed_note: z.string().max(20_000).nullable(),
+    misheard: z.array(z.object({ heard: text(80), word: text(120), ordinary: z.boolean(), told: z.boolean() })).max(20),
     asks: z.string().max(600).nullable(),
     question: z.string().max(300).nullable(),
   });
@@ -133,10 +138,11 @@ export function checkInDue(store, person, now = new Date()) {
 }
 
 function apply(store, person, note, sorted) {
+  const said = [note.text, ...talk(store, person, note).map((x) => x.they_said)];
   if (sorted.fixed_note !== note.text && safeFix(note.text, sorted.fixed_note, expected(store, person))) Object.assign(note, { heard: note.text, text: sorted.fixed_note });
   const now = localTime();
   const oldest = localTime(new Date(Date.now() - 8 * 864e5));
-  const made = { updates: [], shopping: [], growth: [], topics: [], corrected: [], care: [], ordered: [], coming: [], cancelled: [], milestones: [], pets: [], focus: [], changed: [], daily: [], returned: [] };
+  const made = { updates: [], shopping: [], growth: [], topics: [], corrected: [], care: [], ordered: [], coming: [], cancelled: [], milestones: [], pets: [], focus: [], changed: [], daily: [], returned: [], learned: learn(store, person, sorted.misheard, said) };
   for (const id of sorted.corrects) {
     const old = store.data.updates.find((u) => u.id === id && u.by_id === person.id);
     if (old && store.removeUpdate(person, id)) made.corrected.push(old);
@@ -210,7 +216,7 @@ export function undoNote(store, person, id) {
   const note = notesFor(store, person).find((n) => n.id === id && n.status === 'done');
   if (!note) return false;
   const d = store.data;
-  const { updates, shopping, growth, topics, corrected, care = [], ordered = [], coming = [], cancelled = [], milestones = [], pets = [], focus = [], changed = [], daily = [], returned = [], reminder } = note.made;
+  const { updates, shopping, growth, topics, corrected, care = [], ordered = [], coming = [], cancelled = [], milestones = [], pets = [], focus = [], changed = [], daily = [], returned = [], learned = [], reminder } = note.made;
   d.updates = [...d.updates.filter((u) => !(updates.includes(u.id) && u.by_id === person.id)), ...corrected];
   d.shopping = (d.shopping || []).filter((x) => x.ordered_at || !shopping.includes(x.id));
   for (const { before, removed } of changed.toReversed()) {
@@ -237,6 +243,7 @@ export function undoNote(store, person, id) {
   }
   for (const id of daily) store.markDaily(person, id, localTime().slice(0, 10), false);
   store.markReturned(person, returned, false);
+  for (const x of learned) forget(store, x, false);
   store.removeTopics(person, topics);
   Object.assign(note, { status: 'undone', made: undefined, question: undefined });
   store.save();
@@ -268,7 +275,7 @@ export async function sortNotes({ store, ask, now = () => Date.now() }) {
           note: note.text, speaker: `${person.name}, ${person.role}`, write_the_question_in: person.language || 'English',
           said_at: `${localTime(new Date(note.at))}, ${new Date(note.at).toLocaleDateString('en-US', { weekday: 'long' })}`,
           children: kids.map((c) => ({ name: c.name, age: ageText(c.birth_date), milestones: Object.fromEntries(listFor(c).filter((m) => m.status !== 'doing it').map((m) => [m.id, m.text])) })),
-          family_words: expected(store, person).map((word) => ({ word, misheard_as: (store.data.dictionary || []).find((x) => x.word === word)?.heard || [] })),
+          family_words: expected(store, person).map((word) => ({ word, misheard_as: wordsIn(store.data, languageOf(person)).filter((x) => x.word === word).flatMap((x) => [...x.heard, ...x.maybe]) })),
           pets: (store.data.pets || []).map((p) => ({ name: p.name, kind: p.kind, care_list: (p.care || []).map((x) => x.item) })),
           conversation_so_far: talk(store, person, note).slice(-3),
           already_recorded: [...new Set([...kids, ...(store.data.pets || [])].flatMap((c) => store.updatesFor(person, c.id)))].filter((u) => u.when >= recent).map((u) => ({ id: u.id, children: u.child_ids.map((id) => store.named(id)), topic: u.topic, text: u.text, amount: u.amount, when: u.when, by: u.by_id === person.id ? 'the speaker' : u.by })),

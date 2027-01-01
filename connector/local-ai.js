@@ -26,6 +26,10 @@ const run = (command, args, { input, ...options } = {}) => new Promise((resolve,
 const plain = (text) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 export const onlyList = (words, expected) => !/\p{L}/u.test(words) || (expected.length > 1 && plain(words) === plain(expected.join('')));
 
+// It can also start reading the list out in the middle of what someone said. Four
+// of its words in a row, in the same order, give that away.
+export const readOut = (words, expected) => expected.some((_, i) => i + 4 <= expected.length && plain(words).includes(plain(expected.slice(i, i + 4).join(''))));
+
 // The recording is deleted as soon as it has been turned into words. "expected"
 // holds the names and products this family says, which the model would otherwise
 // misspell. Half a second of silence at each end keeps very short replies clear.
@@ -34,10 +38,16 @@ export async function transcribe(audio, expected = [], language) {
   try {
     const at = (f) => join(dir, f);
     writeFileSync(at('in'), audio, { mode: 0o600 });
-    writeFileSync(at('names.txt'), expected.join('\n'));
     await run('ffmpeg', ['-v', 'error', '-protocol_whitelist', 'file', '-format_whitelist', 'matroska,webm,mov,mp4,m4a,3gp,3g2,mj2,ogg,wav', '-i', at('in'), '-t', '900', '-vn', '-af', 'adelay=500:all=1,apad=pad_dur=0.5', '-ac', '1', '-ar', '16000', at('voice.wav')]);
-    const words = (await run('handy-transcribe', ['-m', 'Qwen3-ASR-0.6B', '-l', language === 'Spanish' ? 'es' : 'en', ...(expected.length ? ['--custom-words', at('names.txt')] : []), at('voice.wav')])).trim();
-    return onlyList(words, expected) ? '' : words;
+    const hear = async (list) => {
+      writeFileSync(at('names.txt'), list.join('\n'));
+      return (await run('handy-transcribe', ['-m', 'Qwen3-ASR-0.6B', '-l', language === 'Spanish' ? 'es' : 'en', ...(list.length ? ['--custom-words', at('names.txt')] : []), at('voice.wav')])).trim();
+    };
+    let words = await hear(expected);
+    if (onlyList(words, expected)) return '';
+    // Listen again with half the list, and then with none of it.
+    for (const list of [expected.slice(0, Math.ceil(expected.length / 2)), []]) if (readOut(words, expected)) words = await hear(list);
+    return words;
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 

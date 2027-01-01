@@ -2,6 +2,7 @@
 // that person may see.
 import { createHash } from 'node:crypto';
 import * as z from 'zod/v4';
+import { languageOf, wordsIn } from './dictionary.js';
 import { EXPERTS, tipsFor } from './experts.js';
 import { listFor, milestoneText } from './milestones.js';
 import { checkInDue, checkInEvery, notesFor } from './organise.js';
@@ -62,6 +63,7 @@ export function stateFor(store, person) {
         ...(own ? person.topics || [] : []).filter((x) => has(made.topics, x.id)).map((x) => ({ topic: 'Weekly', text: x.text })),
         ...store.data.children.flatMap((c) => store.dailyFor(person, c).filter((x) => has(made.daily, x.id)).map((x) => ({ children: [c.id], topic: 'Every day', text: t(x.text) }))),
         ...(store.data.loans || []).filter((x) => has(made.returned, x.id)).map((x) => ({ topic: 'Returned', text: x.title })),
+        ...(own ? made.learned || [] : []).map((x) => ({ topic: 'Dictionary', text: `${x.heard} → ${x.word}` })),
         ...(own && made.reminder !== undefined ? [{ topic: 'Reminder', text: person.reminder.time }] : []),
   ];
   const said = (note) => {
@@ -117,6 +119,8 @@ export function stateFor(store, person) {
       updates: store.updatesFor(person, p.id).slice(0, 12).map(line),
     })),
     loans: store.loans().map(({ id, title, author, due }) => ({ id, title, author, due })),
+    // Each person sees the dictionary they use. A parent can look after all of them.
+    dictionaries: (parent ? [...new Set([languageOf(person), ...store.data.people.map(languageOf)])] : [languageOf(person)]).map((language) => ({ language, words: wordsIn(store.data, language).map(({ word, heard, maybe }) => ({ word, heard, maybe })).sort((a, b) => a.word.localeCompare(b.word)) })),
     others: others(),
     talk: notesFor(store, person).slice(0, 25).reverse().map(said),
   };

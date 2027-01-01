@@ -61,9 +61,13 @@ People use the same button to say what happened, add or cancel an appointment, a
 
 `ui.js` runs on the phone and `state.js` decides what each person sees. `listen.js` receives the recording. `local-ai.js` turns it into words on this computer, deletes it and sends the words to Claude. Claude has no tools there and can only answer in a fixed shape, which `organise.js` checks before saving. Only the speaker can see their exact words, which are deleted after a week.
 
-## The family's dictionary
+## The family's dictionaries
 
-Speech models misspell unusual names, products and dishes. The app already tells the model the names of the children, adults and pets and the daily reminders. A parent can teach it more words through their own Claude, with `save_word`, along with the wrong versions they have seen. `dictionary.js` always replaces those, and the sorter uses the rest of the sentence to catch words that came out as something ordinary. It can only put in words the family uses, so it can't reword what someone said.
+Speech models misspell unusual names, products and dishes, so the app keeps a dictionary for each language people speak to it in. Each person uses and teaches only the one for their own language. The names of the family are always included. In English, so are the daily reminders and the shopping list. Keep the list short, because the model may otherwise read it out instead of listening. If that happens, the app notices and listens again with fewer words. Spanish starts with everyday words for looking after children.
+
+Wrong versions that never mean anything else are always replaced. Ordinary words, such as "we" for a name that sounds like it, are judged from the rest of the sentence. The sorter can only put in words the family uses, so it can't reword what someone said.
+
+The app learns a mistake when it happens a second time, or straight away when someone says "that's wrong, I meant Leo". Only the word and its wrong version are kept, never the note. The menu shows each dictionary, where a parent can take things out, and what they take out isn't learned again. Parents can also teach it through their own Claude with `save_word`. The code is in `dictionary.js`.
 
 ## Expert advice
 

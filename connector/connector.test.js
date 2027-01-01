@@ -14,8 +14,8 @@ import { translateNew } from './state.js';
 import { notify, sendDue, validSubscription } from './push.js';
 import { limitedArgs } from './helper-agent.js';
 import { listen } from './listen.js';
-import { putRight, safeFix } from './dictionary.js';
-import { onlyList } from './local-ai.js';
+import { expected, forget, learn, putRight, safeFix, wordsIn } from './dictionary.js';
+import { onlyList, readOut } from './local-ai.js';
 import { checkMeals, EMERGENCY } from './rules.js';
 import { openStore } from './store.js';
 import { clashes, suitsAge } from './storytimes.js';
@@ -221,7 +221,7 @@ test('each person gets their own reminder, once a day, on their own phone', asyn
   await f.end();
 });
 
-const sorted = (x) => ({ entries: [], corrects: [], shopping: [], shopping_changes: [], measurements: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], milestones: [], pet_care: [], focus: [], ordered: [], daily_done: [], returned: [], answers_check_in: false, reminder: null, fixed_note: null, asks: null, question: null, ...x });
+const sorted = (x) => ({ entries: [], corrects: [], shopping: [], shopping_changes: [], measurements: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], milestones: [], pet_care: [], focus: [], ordered: [], daily_done: [], returned: [], answers_check_in: false, reminder: null, fixed_note: null, misheard: [], asks: null, question: null, ...x });
 const entry = (children, topic, text, x) => ({ children, topic, text, amount: null, oz: null, stool: null, where: null, times: null, when: `${today}T00:00`, parents_only: false, ...x });
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
@@ -631,20 +631,54 @@ test("the family's dictionary puts misheard words right and changes nothing else
   assert.ok(!(await f.nanny.tools()).includes('save_word'));
   await f.mom.call('save_word', { word: 'Oat Hills', heard: ['oh tills'] });
   await f.mom.call('save_word', { word: 'Oat Hills', heard: ['goat hills'] });
-  assert.deepEqual(f.store.data.dictionary.map((x) => [x.word, x.heard]), [['Oat Hills', ['oh tills', 'goat hills']]]);
+  assert.deepEqual(wordsIn(f.store.data, 'English').map((x) => [x.word, x.heard]), [['Oat Hills', ['oh tills', 'goat hills']]]);
   const say = async () => { await f.app(new Request(`${base}/voice`, { method: 'POST', headers: { cookie: `ve=${f.nanny.key}`, origin: base, 'content-length': '3' }, body: 'abc' })); await settle(); return f.store.data.notes.at(-1).text; };
   assert.equal(await say(), fixed);
   assert.ok(told.includes('Oat Hills') && about.note.includes('Oat Hills') && about.family_words.some((x) => x.misheard_as.includes('oh tills')));
   fixed = 'Something else entirely';
   assert.equal(await say(), 'Maya had Oat Hills and we finished his milk');
   await f.mom.call('save_word', { word: 'oat hills', remove: true });
-  assert.equal(f.store.data.dictionary.length, 0);
+  assert.equal(wordsIn(f.store.data, 'English').length, 0);
+});
+
+test('a dictionary learns from repeated and pointed-out mistakes, one language at a time', async () => {
+  const f = await family(calendar), s = f.store, people = s.data.people;
+  s.data.dictionary = [{ word: 'Oat Hills', heard: ['oh tills'] }];
+  const [mom, nanny] = ['parent', 'nanny'].map((r) => people.find((p) => p.role === r));
+  nanny.language = 'Spanish';
+  const slip = (heard, word, more) => [{ heard, word, ordinary: false, told: false, ...more }];
+  assert.deepEqual(learn(s, mom, slip('Liow', 'Leo'), ['Liow ate']), []);
+  assert.equal(learn(s, mom, slip('Liow', 'Leo'), ['Liow ate']).length, 1);
+  assert.equal(putRight('Liow had oh tills', wordsIn(s.data, 'English')), 'Leo had Oat Hills');
+  assert.equal(putRight('Liow', wordsIn(s.data, 'Spanish')), 'Liow');
+  // An ordinary word is only ever a hint, and nothing unsaid, unknown or already right is learned.
+  learn(s, mom, slip('we', 'Leo', { ordinary: true, told: true }), ['we ate']);
+  assert.equal(putRight('we ate', wordsIn(s.data, 'English')), 'we ate');
+  assert.deepEqual(wordsIn(s.data, 'English').find((x) => x.word === 'Leo').maybe, ['we']);
+  for (const x of [slip('zzz', 'Leo', { told: true }), slip('ate', 'Stranger', { told: true }), slip('Maya', 'Leo', { told: true })]) assert.deepEqual(learn(s, mom, x, ['Maya ate']), []);
+  // Spanish starts with everyday words and is used only by people who speak it.
+  assert.ok(expected(s, nanny).includes('popó') && !expected(s, nanny).includes('Oat Hills') && !expected(s, mom).includes('popó'));
+  assert.equal(learn(s, nanny, slip('Lío', 'Leo', { told: true }), ['Lío comió'])[0].language, 'Spanish');
+  // What a parent takes out stays out.
+  forget(s, { language: 'English', word: 'Leo', heard: 'Liow' });
+  assert.deepEqual(learn(s, mom, slip('Liow', 'Leo', { told: true }), ['Liow']), []);
+  await f.mom.call('save_daily_reminder', { child: 'Maya', time: '08:00', text: 'SECRET-DOSE', parents_only: true });
+  assert.deepEqual(learn(s, mom, slip('secret toes', 'SECRET-DOSE', { told: true }), ['secret toes']), []);
+  assert.deepEqual((await f.nanny.state()).dictionaries.map((d) => d.language), ['Spanish']);
+  assert.deepEqual((await f.mom.state()).dictionaries.map((d) => d.language), ['English', 'Spanish']);
+  const remove = (p) => f.app(new Request(`${base}/dictionary/remove`, { method: 'POST', headers: { cookie: `ve=${p.key}`, origin: base }, body: new URLSearchParams({ language: 'Spanish', word: 'Leo', heard: 'Lío' }) }));
+  await remove(f.nanny);
+  assert.deepEqual(wordsIn(s.data, 'Spanish').find((x) => x.word === 'Leo').heard, ['Lío']);
+  assert.equal((await remove(f.mom)).status, 204);
+  assert.deepEqual(wordsIn(s.data, 'Spanish').find((x) => x.word === 'Leo').heard, []);
 });
 
 test('silence is not mistaken for words, and a single name is an answer', () => {
   const names = ['Maya', 'Leo', 'Rosa'];
   for (const t of ['Maya Leo Rosa.', ' . ', '']) assert.ok(onlyList(t, names), t);
   for (const t of ['Maya.', 'Maya Leo', 'Maya ate.', 'Leonardo', 'Sí']) assert.ok(!onlyList(t, names), t);
+  const list = [...names, 'Oat Hills', 'Wipes'];
+  assert.ok(readOut('I gave Maya Leo Rosa Oat Hills Wipes', list) && !readOut('Maya, Leo and Rosa had Oat Hills', list));
 });
 
 test("each child gets a page for the day, and a new focus rewrites it", async () => {

@@ -1,5 +1,5 @@
 // Decides who is asking, then sends them to the agent tools or the family's pages.
-import { expected, putRight } from './dictionary.js';
+import { expected, forget, languageOf, putRight, saveWord, wordsIn } from './dictionary.js';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createMcpHandler } from '@modelcontextprotocol/server';
@@ -96,7 +96,7 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
       if (tooMany(person)) return send('Too many notes today', 429);
       const audio = Buffer.from(await req.arrayBuffer());
       let words;
-      try { words = putRight(await hear(audio, expected(store, person), person.language), store.data.dictionary); } catch (e) { console.error('A recording could not be read:', e.message.slice(0, 200)); return send('Could not listen to that', 500); }
+      try { words = putRight(await hear(audio, expected(store, person), person.language), wordsIn(store.data, languageOf(person))); } catch (e) { console.error('A recording could not be read:', e.message.slice(0, 200)); return send('Could not listen to that', 500); }
       if (!/\p{L}/u.test(words)) return send('No words', 422);
       store.load();
       const note = addNote(store, person, words, url.searchParams.get('in'));
@@ -132,6 +132,11 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
       if (url.pathname === '/returned') store.markReturned(person, form.getAll('id').map(String));
       if (url.pathname === '/love') store.love(id, String(form.get('title')));
       if (url.pathname === '/pet-care') for (const p of store.data.pets || []) { const x = p.care.find((y) => y.id === id); if (x) store.petCare(person, p, { item: x.item, done_on: date }); }
+      return send(null, 204);
+    }
+    if (url.pathname === '/dictionary/remove' && person.role === 'parent' && req.method === 'POST') {
+      const form = await req.formData(), x = Object.fromEntries(['language', 'word', 'heard'].map((k) => [k, String(form.get(k) || '')]));
+      if (x.heard) forget(store, x); else if (wordsIn(store.data, x.language).some((y) => y.word === x.word)) saveWord(store, person, { language: x.language, word: x.word, remove: true });
       return send(null, 204);
     }
     if (url.pathname.startsWith('/about/') && req.method === 'GET') {
