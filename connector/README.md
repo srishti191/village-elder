@@ -45,7 +45,11 @@ Start the program with `npm start`. To connect Claude Code, run:
 
 The app is a private web page that anyone with access can save to their phone's Home Screen. One large microphone button is on every screen. It has no fields, and no screen should ever add one.
 
-The front pages are only for today. Each child's page starts with what must not be forgotten, as a row of small buttons that anyone can tick. The amounts, and who ticked each one, are in the menu under "How we do things". After those come short cards for the day, such as a skill, a feeling, something about brothers and sisters, and games. An older child's page also has things to talk about and good questions to ask, and a baby's has something to do during ordinary care. Below them are any step-by-step plans, the skills that matter now and what is coming up. A heart keeps a game for good. Errands holds the library books to take back and the shopping: a list for groceries, one for the children's things and one for the cook. Everything else is in the menu: the week, growth, meals, games, milestones and more. Keep each card short, because the pages only work if they can be read at a glance.
+The front pages are only for what to do now, and they are kept very short so that people use them. A baby's page has two skills to practice and up to three library story times to choose from. An older child's has one physical skill and one emotional skill, and the latest word from daycare. A pet's has one five-minute game. What must not be forgotten is at the top, as small buttons, and appointments are at the bottom with the days left, however far off they are. A parent can ask their own Claude for different cards, with `choose_front_cards`.
+
+Everything to do has a box that anyone can check, which shows who did it. A card that was done is replaced the next morning. One that nobody did stays for two days and is then replaced with something easier or different. Changing the focus replaces the cards at once.
+
+Errands holds the library books to take back and the shopping: a list for groceries, one for the children's things and one for the cook. Everything else is in the menu: things to talk about, step-by-step plans, the week, growth, meals, games, milestones and more.
 
 Chat is one conversation. People say how the day went or ask for advice in the same place, and the app sorts out which it was. Everyone sees what was saved about the children, whoever said it. Only the speaker sees their own words, their questions, the answers, and anything they said about how they feel.
 
@@ -53,7 +57,7 @@ The menu has a button to sign out. The server's log says who opened the app and 
 
 The Breathe button on every page leads one minute of slow breathing, for whoever is looking after the children when it all gets too much. It then says what to do first when they go back.
 
-`today.js` writes the front pages early each morning from the last ten days, the experts' advice, the story times and whatever the parents say they want to focus on. A teacher's report about something a child finds hard, such as taking turns, sets that child's skill for the week. When a parent changes the focus, that child's page is rewritten. Everyone reads the cards, so they are made only from what everyone may see. Daily reminders and plans are added by a parent through their own Claude, with `save_daily_reminder` and `save_plan`. A reminder can be kept between the parents.
+`today.js` writes the cards early in the morning from the last ten days, the experts' advice, the story times and whatever the parents say they want to focus on. A teacher's report about something a child finds hard, such as taking turns, sets that child's skill for the week. When a parent changes the focus, that child's page is rewritten. Everyone reads the cards, so they are made only from what everyone may see. Daily reminders and plans are added by a parent through their own Claude, with `save_daily_reminder` and `save_plan`. A reminder can be kept between the parents.
 
 The daily question goes to each person once a day, or once a week for a parent who gets the weekly summary. It appears in the app and never as a notification. While someone is talking, the screen suggests a few things they could mention.
 
@@ -92,6 +96,10 @@ Listening and sorting need `ffmpeg`, `handy-transcribe` and a signed-in `claude`
 ## A helper's own agent
 
 `helper-agent.js` starts a Claude that can use Village Elder and nothing else, for a nanny or another helper. It can stand in for the `claude` command in an app such as Paseo, and options chosen in that app can't loosen it. It limits the agent, not the app around it. If the app can also open files or terminals, give the helper a separate account on the computer.
+
+## The weekly look at how it is used
+
+`usage.js` counts how often each person opens the app, speaks and checks things off, and which cards were done or ignored. It keeps only counts, for 90 days, and never anyone's words. A parent's Claude reads them with `read_usage`, so that the family can change what the pages show. Tell everyone who uses the app that it is counted. Low numbers mean that the app needs to be more useful, not that someone did something wrong.
 
 ## The weekly summary
 

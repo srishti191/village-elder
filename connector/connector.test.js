@@ -683,7 +683,7 @@ test('silence is not mistaken for words, and a single name is an answer', () => 
 
 test("each child gets a page for the day, and a new focus rewrites it", async () => {
   const asked = [];
-  const ask = async (q) => { asked.push(q.about); return q.shape.parse(q.about.pet ? { ...Object.fromEntries(['game', 'cuddle', 'care'].map((k) => [k, { title: 'Towel hunt', text: 'Hide a toy.' }])), know: 'Loves people.' } : { school_concern: null, skills: ['Talk', 'Wait', 'Climb'].map((title) => ({ title, how: 'Often.' })), moment: { when: 'At bath time', title: 'Sing', text: 'Sing.', expert: null }, talk: { about: ['a', 'b', 'c'], ask: ['d', 'e', 'f'], how: 'Wait.', expert: null }, cards: q.about.kinds_allowed.map((kind) => ({ kind, title: `Try ${asked.length}`, text: 'Do it.', expert: null })), meals: Array.from({ length: q.about.how_many_meals }, (_, n) => ({ name: n ? 'Egg rice' : 'Soft dal', how_to_serve: 'Mash it.', ingredients: [n ? 'egg' : 'lentils'] })) }); };
+  const ask = async (q) => { asked.push(q.about); return q.shape.parse(q.about.pet ? { cards: q.about.kinds_wanted.map(() => ({ title: 'Towel hunt', text: 'Hide a toy.' })), know: 'Loves people.' } : { school_concern: null, skills: ['Talk', 'Wait', 'Climb'].map((title) => ({ title, how: 'Often.' })), talk: { about: ['a', 'b', 'c'], ask: ['d', 'e', 'f'], how: 'Wait.', expert: null }, cards: q.about.kinds_allowed.map((kind) => ({ kind, title: `Try ${asked.length}`, text: 'Do it.', expert: null })), meals: Array.from({ length: q.about.how_many_meals }, (_, n) => ({ name: n ? 'Egg rice' : 'Soft dal', how_to_serve: 'Mash it.', ingredients: [n ? 'egg' : 'lentils'] })) }); };
   const f = await family(calendar, undefined, { ask });
   await f.mom.call('add_measurement', { child: 'Leo', date: today, weight_lb: 20 });
   const g = f.store.find('Leo').growth.at(-1);
@@ -696,24 +696,48 @@ test("each child gets a page for the day, and a new focus rewrites it", async ()
   const now = new Date(); now.setHours(9);
   await writeToday({ store: f.store, ask, now });
   const s = await f.nanny.state();
-  for (const c of s.children) { assert.deepEqual(c.page.cards.map((x) => x.kind), c.months < 18 ? ['play', 'play'] : ['skill', 'siblings', 'feeling', 'play', 'play']); assert.equal(!!c.page.moment, c.months < 18); assert.equal(!!c.page.talk, c.months >= 18); }
+  for (const c of s.children) { assert.deepEqual(c.page.cards.map((x) => x.kind), c.months < 18 ? ['skill', 'play'] : ['move', 'feeling']); assert.equal(!!c.page.talk, c.months >= 18); }
   assert.equal(s.pets[0].page.cards[0].title, 'Towel hunt');
-  assert.equal(s.pets[0].page.cards.length, 3);
+  assert.equal(s.pets[0].page.cards.length, 1);
   assert.ok(s.children.every((c) => c.page.skills.length === 3));
   // Everyone reads these pages, so nothing private may go into them.
   assert.ok(!/SECRET/.test(JSON.stringify(asked)));
   const before = asked.length;
   await writeToday({ store: f.store, ask, now });
   assert.equal(asked.length, before);
-  // A game someone loves is kept, and stays when the page is written again that day.
-  const leo = f.store.find('Leo'), game = leo.today.cards[0].title;
-  await f.nanny.web('/love', { id: leo.id, title: game });
-  f.store.find('Leo').focus = { text: 'Sharing', by: 'Mom', at: 'x' };
+  // A card that was done is checked until the next morning and then replaced. The rest stay two days.
+  const day = (n) => new Date(+now + n * 864e5), leo = () => f.store.find('Leo'), ids = () => leo().today.cards.map((x) => x.id);
+  const [first, second] = ids();
+  await f.nanny.web('/card', { id: first, done: '1' });
+  assert.deepEqual((await f.mom.state()).children.find((c) => c.name === 'Leo').page.cards.map((x) => x.done?.by), ['Rosa', undefined]);
+  await f.nanny.web('/card', { id: first, done: '0' });
+  assert.equal(leo().today.cards[0].done, undefined);
+  await f.nanny.web('/card', { id: first, done: '1' });
   await writeToday({ store: f.store, ask, now });
+  assert.deepEqual(ids(), [first, second]);
+  await writeToday({ store: f.store, ask, now: day(1) });
+  assert.ok(ids()[0] !== first && ids()[1] === second);
+  assert.deepEqual(asked.at(-1).replacing.map((x) => x.done), [true]);
   assert.equal(asked.length, before + 1);
+  await writeToday({ store: f.store, ask, now: day(2) });
+  assert.ok(!ids().includes(second));
+  assert.deepEqual(leo().past.map((x) => !!x.done), [true, false]);
+  // The weekly look counts people and cards, and a parent can choose what is shown.
+  const usage = JSON.parse((await f.mom.call('read_usage', {})).text);
+  assert.ok(usage.people.find((p) => p.name === 'Rosa').things_checked_off >= 2 && usage.people.find((p) => p.name === 'Rosa').times_opened === 1);
+  assert.equal(usage.cards.find((x) => x.for === 'Leo').done, 1);
+  assert.ok(!(await f.nanny.tools()).some((x) => ['read_usage', 'choose_front_cards'].includes(x)));
+  assert.ok((await f.mom.call('choose_front_cards', { name: 'Leo', kinds: ['game'] })).bad);
+  await f.mom.call('choose_front_cards', { name: 'Leo', kinds: ['feeling'] });
+  await writeToday({ store: f.store, ask, now: day(2) });
+  assert.deepEqual(leo().today.cards.map((x) => x.kind), ['feeling']);
+  await f.mom.call('choose_front_cards', { name: 'Leo', kinds: [] });
+  leo().focus = { text: 'Sharing', by: 'Mom', at: 'x' };
+  await writeToday({ store: f.store, ask, now: day(2) });
   assert.equal(asked.at(-1).family_focus, 'Sharing');
-  assert.deepEqual(f.store.find('Leo').today.cards.map((x) => x.kind), ['skill', 'skill', 'play', 'play']);
-  assert.equal(f.store.find('Leo').today.cards[2].title, game);
+  assert.deepEqual(leo().today.cards.map((x) => x.kind), ['skill', 'skill']);
+  const game = leo().ideas[0].title;
+  await f.nanny.web('/love', { id: leo().id, title: game });
   assert.ok(!(await f.nanny.tools()).includes('set_focus'));
   await f.mom.call('set_focus', { child: 'Leo', text: '' });
   assert.equal(f.store.find('Leo').focus, undefined);

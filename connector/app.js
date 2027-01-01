@@ -1,4 +1,5 @@
 // Decides who is asking, then sends them to the agent tools or the family's pages.
+import { count } from './usage.js';
 import { expected, forget, languageOf, putRight, saveWord, wordsIn } from './dictionary.js';
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
@@ -22,7 +23,7 @@ const JOIN_JS = `const k=location.hash.slice(1)||'';history.replaceState(null,''
 fetch('/sign-in',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:k})}).then(r=>{if(r.ok)location.replace('/');else document.querySelector('p').textContent='This link no longer works. Ask a parent for a new one.'});`;
 
 export function createApp({ store, base, get, send: deliver, ask, hear }) {
-  const home = new URL(base);
+  const home = new URL(base), seen = new Map();
   const mcp = createMcpHandler(({ authInfo }) => buildServer({ store, get, person: authInfo.extra.person, pageUrl: (c) => `${base}/week/${c.id}` }));
   const send = (body, status = 200, headers = {}) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff', 'content-security-policy': CSP, ...(home.protocol === 'https:' ? { 'strict-transport-security': 'max-age=31536000' } : {}), ...headers } });
   // Answers don't hold up the translations, or the other way round.
@@ -74,6 +75,9 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
     if (url.pathname === '/' && req.method === 'GET') return send(appPage());
     if (['/check-in', '/shopping', '/reminders'].includes(url.pathname) && req.method === 'GET') return go('/');
     if (url.pathname === '/state' && req.method === 'GET') {
+      // The open page asks every few seconds, so a visit is the first time in half an hour.
+      if (!(Date.now() - seen.get(person.id) < 30 * 60_000)) count(store, person, 'visits');
+      seen.set(person.id, Date.now());
       const body = JSON.stringify(stateFor(store, person));
       const version = createHash('sha256').update(body).digest('base64url').slice(0, 16);
       return version === url.searchParams.get('v') ? send(null, 204) : send(body, 200, { 'content-type': 'application/json', 'x-version': version });
@@ -100,6 +104,7 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
       if (!/\p{L}/u.test(words)) return send('No words', 422);
       store.load();
       const note = addNote(store, person, words, url.searchParams.get('in'));
+      count(store, person, 'notes');
       sort();
       return send(note.id, 200, { 'content-type': 'text/plain' });
     }
@@ -120,15 +125,20 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
     }
     if (url.pathname.startsWith('/shopping/') && req.method === 'POST') {
       const form = await req.formData();
+      if (url.pathname === '/shopping/ordered') count(store, person, 'checks');
       if (url.pathname === '/shopping/ordered') store.markOrdered(person, form.getAll('id').map(String));
       if (url.pathname === '/shopping/back') store.needAgain(person, String(form.get('id')));
       if (url.pathname === '/shopping/remove') store.removeShopping(person, form.get('id'));
       return send(null, 204);
     }
     // Small taps: a daily reminder, a pet's job, library books and a game worth keeping.
-    if (['/daily', '/pet-care', '/returned', '/love'].includes(url.pathname) && req.method === 'POST') {
+    if (['/daily', '/card', '/story', '/pet-care', '/returned', '/love'].includes(url.pathname) && req.method === 'POST') {
       const form = await req.formData(), id = String(form.get('id')), date = localTime().slice(0, 10);
-      if (url.pathname === '/daily') store.markDaily(person, id, date, form.get('done') === '1');
+      const done = form.get('done') === '1';
+      if (url.pathname !== '/love' && form.get('done') !== '0') count(store, person, 'checks');
+      if (url.pathname === '/daily') store.markDaily(person, id, date, done);
+      if (url.pathname === '/card') store.markCard(person, id, date, done);
+      if (url.pathname === '/story') store.markStory(person, String(form.get('child')), id, date, done);
       if (url.pathname === '/returned') store.markReturned(person, form.getAll('id').map(String));
       if (url.pathname === '/love') store.love(id, String(form.get('title')));
       if (url.pathname === '/pet-care') for (const p of store.data.pets || []) { const x = p.care.find((y) => y.id === id); if (x) store.petCare(person, p, { item: x.item, done_on: date }); }

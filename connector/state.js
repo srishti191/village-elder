@@ -35,13 +35,11 @@ export function stateFor(store, person) {
   const need = (x) => ({ id: x.id, item: t(x.item), details: t(x.details), urgent: x.urgent, list: x.list || 'home', by: x.by, mine: x.by === person.name });
   const soon = (x) => ({ id: x.id, children: x.child_ids, what: t(x.what), start: x.start, arrive_by: x.arrive_by, where: x.where, private: x.parents_only });
   const ideas = (c) => [...(c.loved || []).map((x) => ({ ...x, loved: true })), ...(c.ideas || []).filter((x) => !(c.loved || []).some((y) => y.title === x.title))].map((x) => ({ key: x.title, loved: x.loved, title: t(x.title), text: t(x.text) }));
-  const loved = (c, title) => (c.loved || []).some((x) => x.title === title);
   const page = (c) => c.today && {
-    cards: c.today.cards.map((x) => ({ ...x, ...(['play', 'game'].includes(x.kind) ? { key: x.title, loved: loved(c, x.title) } : {}), title: t(x.title), text: t(x.text) })),
+    cards: c.today.cards.map((x) => ({ id: x.id, kind: x.kind, title: t(x.title), text: t(x.text), expert: x.expert, url: x.url, done: x.done && { by: x.done.by } })),
     meals: c.today.meals.map((m) => ({ name: t(m.name), how: t(m.how_to_serve) })),
     skills: (c.today.skills || []).map((x) => ({ title: t(x.title), how: t(x.how) })),
     talk: c.today.talk && { about: c.today.talk.about.map(t), ask: c.today.talk.ask.map(t), how: t(c.today.talk.how), expert: c.today.talk.expert },
-    moment: c.today.moment && { key: c.today.moment.title, loved: loved(c, c.today.moment.title), expert: c.today.moment.expert, when: t(c.today.moment.when), title: t(c.today.moment.title), text: t(c.today.moment.text) },
     know: t(c.today.know),
   };
   const coming = store.comingUp(person, today);
@@ -108,7 +106,7 @@ export function stateFor(store, person) {
         tips: tipsFor(months).map(({ kind, title, text, expert, url }) => ({ kind, title: t(title), text: t(text), expert, url })),
         plan: plan && { focus: t(plan.focus), meals: plan.meals.filter((m) => m.day === today).map((m) => ({ meal: m.meal, name: t(m.name), how: t(m.how_to_serve) })), activities: plan.activities.map((a) => ({ name: t(a.name), how: t(a.how) })) },
         stories: [...new Map([...(plan?.story_times || []), ...(store.data.story_times?.events || []).filter((e) => suitsAge(e, months) && !clashes(c, e))].map((e) => [e.id, e])).values()]
-          .filter((e) => e.start >= today).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 30).map(({ title, library, start, url }) => ({ title, library, start, url })),
+          .filter((e) => e.start >= today).sort((a, b) => a.start.localeCompare(b.start)).slice(0, 30).map(({ id, title, library, start, url }) => ({ id, title, library, start, url, went: c.went?.[id]?.by })),
       };
     }),
     pets: (store.data.pets || []).map((p) => ({
@@ -145,7 +143,7 @@ export async function translateNew({ store, ask }) {
         for (const x of s.coming) add(x.what);
         for (const x of s.experts) later(x.who, x.helps_with);
         for (const x of s.shopping) add(x.item, x.details);
-        for (const c of [...s.children, ...s.pets]) add(c.focus, ...c.ideas.flatMap((x) => [x.title, x.text]), ...(c.page?.cards || []).flatMap((x) => [x.title, x.text]), ...(c.page?.meals || []).flatMap((m) => [m.name, m.how]), ...(c.page?.skills || []).flatMap((x) => [x.title, x.how]), ...(c.page?.talk ? [...c.page.talk.about, ...c.page.talk.ask, c.page.talk.how] : []), ...(c.page?.moment ? [c.page.moment.when, c.page.moment.title, c.page.moment.text] : []), c.page?.know);
+        for (const c of [...s.children, ...s.pets]) add(c.focus, ...c.ideas.flatMap((x) => [x.title, x.text]), ...(c.page?.cards || []).flatMap((x) => [x.title, x.text]), ...(c.page?.meals || []).flatMap((m) => [m.name, m.how]), ...(c.page?.skills || []).flatMap((x) => [x.title, x.how]), ...(c.page?.talk ? [...c.page.talk.about, ...c.page.talk.ask, c.page.talk.how] : []), c.page?.know);
         for (const x of s.got) add(x.item);
         for (const p of s.pets) add(p.kind, p.breed, ...p.facts.flatMap((f) => [f.label, f.text]), ...p.care.flatMap((x) => [x.item, x.note]), ...p.updates.map((u) => u.text));
         for (const c of s.children) {

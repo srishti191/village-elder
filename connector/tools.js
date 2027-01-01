@@ -1,4 +1,6 @@
 // The abilities Claude gets. Each description tells Claude when to use it.
+import { KINDS } from './today.js';
+import { usageReport } from './usage.js';
 import { saveWord, wordsIn } from './dictionary.js';
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
@@ -178,6 +180,22 @@ export function buildServer({ store, person, pageUrl, get }) {
       if (word) saveWord(store, person, { language, word, heard, sometimes, remove });
       return say(`${word ? 'Saved. ' : ''}The ${language} dictionary: ${wordsIn(store.data, language).map((x) => `${x.word}${x.heard.length ? ` (always: ${x.heard.join(', ')})` : ''}${x.maybe.length ? ` (sometimes: ${x.maybe.join(', ')})` : ''}`).join('; ') || 'empty'}.`);
     });
+
+  if (parent) tool('choose_front_cards', "Choose what a child's or pet's front page shows", `Set which cards are on a front page, in order, when the family wants more, fewer or different ones. Keep it to one or two, because a short page gets used. For a child: ${KINDS.child.join(', ')}. move is a physical skill and feeling is an emotional one. For a pet: ${KINDS.pet.join(', ')}. Leave kinds empty to go back to the usual ones.`,
+    { name: child, kinds: z.array(z.enum([...KINDS.child, ...KINDS.pet])).max(4) }, { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async ({ name, kinds }) => {
+      const c = store.anyone(name);
+      if (!c) return missing(name);
+      const allowed = KINDS[store.child(c.id) ? 'child' : 'pet'];
+      if (kinds.some((k) => !allowed.includes(k))) return refuse(`Choose from ${allowed.join(', ')}.`);
+      if (kinds.length) c.slots = kinds; else delete c.slots;
+      store.save();
+      return say('Saved. The page is written again in a minute or two.');
+    });
+
+  if (parent) tool('read_usage', 'See how the app is being used', "Counts for the last days: how often each person opened the app, spoke and checked things off, which cards were done or ignored, and the appointments ahead. Use it for the family's weekly review. It never holds anyone's words. Low numbers say that something isn't useful or easy enough yet, and are not a judgement of anyone.",
+    { days: z.number().int().min(1).max(60).default(7) }, { readOnlyHint: true, openWorldHint: false },
+    async ({ days }) => say(JSON.stringify(usageReport(store, person, days), null, 1)));
 
   if (parent) tool('save_plan', 'Save a step-by-step plan', "Put a plan on a child's page, such as moving from formula to food, or what helps with teething. Everyone with access sees it. Give a step a start date if it has one, and the page shows the step for today. Base anything about health or feeding on current pediatric guidance and give the pages. A plan with the same title is replaced.",
     { child, title: short, lead: z.string().trim().min(1).max(400).describe('The one thing to know, in a sentence or two'), steps: z.array(z.object({ title: short, text: long, from: date.optional() })).min(1).max(12), sources: z.array(z.object({ title: short, url: z.string().regex(/^https:\/\/\S+$/).max(400) })).max(6).default([]), remove: z.boolean().optional() },

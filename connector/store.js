@@ -146,6 +146,21 @@ export function openStore(file) {
       store.save();
       return true;
     },
+    // Checks off a card, or a story time they went to, and says who did it.
+    markCard(person, id, today, done) {
+      const x = [...data.children, ...(data.pets || [])].flatMap((c) => c.today?.cards || []).find((y) => y.id === id);
+      if (!x || !!x.done === done) return false;
+      if (done) x.done = { date: today, by: person.name, at: new Date().toISOString() }; else delete x.done;
+      store.save();
+      return true;
+    },
+    markStory(person, childId, id, today, done) {
+      const c = store.child(childId);
+      if (!c || !!c.went?.[id] === done || (done && !data.story_times?.events.some((e) => e.id === id))) return false;
+      if (done) (c.went ||= {})[id] = { date: today, by: person.name }; else delete c.went[id];
+      store.save();
+      return true;
+    },
     // Library books to take back. Two books can share a title, so the author counts too.
     loans: () => (data.loans || []).filter((x) => !x.returned_at).sort((a, b) => a.due.localeCompare(b.due)),
     addLoans(list) {
@@ -170,7 +185,7 @@ export function openStore(file) {
       const c = [...data.children, ...(data.pets || [])].find((x) => x.id === childId);
       if (!c) return false;
       const had = (c.loved || []).some((x) => x.title === title);
-      const x = [...(c.today?.cards || []), ...(c.today?.moment ? [c.today.moment] : []), ...(c.ideas || [])].find((y) => y.title === title);
+      const x = [...(c.today?.cards || []), ...(c.ideas || [])].find((y) => y.title === title);
       if (had) c.loved = c.loved.filter((y) => y.title !== title); else if (x) (c.loved ||= []).unshift({ title: x.title, text: x.text }); else return false;
       store.save();
       return true;
