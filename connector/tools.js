@@ -1,4 +1,5 @@
 // The abilities Claude gets. Each description tells Claude when to use it.
+import { saveWord } from './dictionary.js';
 import { McpServer } from '@modelcontextprotocol/server';
 import * as z from 'zod/v4';
 import { ageInMonths, ageText, checkMeals, EMERGENCY } from './rules.js';
@@ -169,6 +170,13 @@ export function buildServer({ store, person, pageUrl, get }) {
       if (text) c.focus = { text, by: person.name, at: new Date().toISOString() }; else delete c.focus;
       store.save();
       return say('Saved.');
+    });
+
+  if (parent) tool('save_word', "Teach the family's dictionary a word", "Use this when the app keeps mishearing a name, a product or a dish. Give the right spelling, and in heard any wrong versions that never mean anything else, because those are always replaced. Leave out ordinary words such as we or on, which the app works out from the sentence. Everyone with access benefits, so keep private matters out. Use it without a word to read the dictionary.",
+    { word: short.optional(), heard: z.array(short).max(20).default([]), remove: z.boolean().optional() }, { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    async ({ word, heard, remove }) => {
+      if (word) saveWord(store, person, { word, heard, remove });
+      return say(`${word ? 'Saved. ' : ''}The dictionary: ${(store.data.dictionary || []).map((x) => `${x.word}${x.heard.length ? ` (misheard as ${x.heard.join(', ')})` : ''}`).join('; ') || 'empty'}.`);
     });
 
   if (parent) tool('save_plan', 'Save a step-by-step plan', "Put a plan on a child's page, such as moving from formula to food, or what helps with teething. Everyone with access sees it. Give a step a start date if it has one, and the page shows the step for today. Base anything about health or feeding on current pediatric guidance and give the pages. A plan with the same title is replaced.",

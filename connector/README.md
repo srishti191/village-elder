@@ -61,6 +61,10 @@ People use the same button to say what happened, add or cancel an appointment, a
 
 `ui.js` runs on the phone and `state.js` decides what each person sees. `listen.js` receives the recording. `local-ai.js` turns it into words on this computer, deletes it and sends the words to Claude. Claude has no tools there and can only answer in a fixed shape, which `organise.js` checks before saving. Only the speaker can see their exact words, which are deleted after a week.
 
+## The family's dictionary
+
+Speech models misspell unusual names, products and dishes. The app already tells the model the names of the children, adults and pets and the daily reminders. A parent can teach it more words through their own Claude, with `save_word`, along with the wrong versions they have seen. `dictionary.js` always replaces those, and the sorter uses the rest of the sentence to catch words that came out as something ordinary. It can only put in words the family uses, so it can't reword what someone said.
+
 ## Expert advice
 
 Anyone can ask a question with the same button, such as what to do next when potty training stalls. The answer appears in Chat, with the names of the experts it is based on. `experts.js` lists those experts and their public sites, and holds short tips for each age, written in our own words. Change the list to the people your family trusts. If one of them should lead on a subject, give them `leads`, and `book` if you have their book.

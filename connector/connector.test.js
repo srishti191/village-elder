@@ -14,6 +14,7 @@ import { translateNew } from './state.js';
 import { notify, sendDue, validSubscription } from './push.js';
 import { limitedArgs } from './helper-agent.js';
 import { listen } from './listen.js';
+import { putRight, safeFix } from './dictionary.js';
 import { onlyList } from './local-ai.js';
 import { checkMeals, EMERGENCY } from './rules.js';
 import { openStore } from './store.js';
@@ -220,7 +221,7 @@ test('each person gets their own reminder, once a day, on their own phone', asyn
   await f.end();
 });
 
-const sorted = (x) => ({ entries: [], corrects: [], shopping: [], shopping_changes: [], measurements: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], milestones: [], pet_care: [], focus: [], ordered: [], daily_done: [], returned: [], answers_check_in: false, reminder: null, asks: null, question: null, ...x });
+const sorted = (x) => ({ entries: [], corrects: [], shopping: [], shopping_changes: [], measurements: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], milestones: [], pet_care: [], focus: [], ordered: [], daily_done: [], returned: [], answers_check_in: false, reminder: null, fixed_note: null, asks: null, question: null, ...x });
 const entry = (children, topic, text, x) => ({ children, topic, text, amount: null, oz: null, stool: null, where: null, times: null, when: `${today}T00:00`, parents_only: false, ...x });
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
@@ -615,6 +616,29 @@ test('a recording arrives over the network undamaged', async () => {
     assert.equal((await fetch(`${url}/mcp`)).status, 401);
     assert.equal((await fetch(`${url}/state`, { headers: { cookie: `ve=${key}` } })).status, 200);
   } finally { server.close(); server.closeAllConnections(); }
+});
+
+test("the family's dictionary puts misheard words right and changes nothing else", async () => {
+  const d = [{ word: 'Oat Hills', heard: ['oh tills', 'Goat Hills'] }];
+  assert.equal(putRight('Maya drank Oh Tills, not goats. Oh tillson.', d), 'Maya drank Oat Hills, not goats. Oh tillson.');
+  assert.ok(safeFix('we finished his milk', 'Leo finished his milk', ['Leo']));
+  for (const t of [null, 'Leo spilled his milk', 'Leo finished']) assert.ok(!safeFix('we finished his milk and went to bed early', t, ['Leo']));
+
+  let told, about;
+  let fixed = 'Maya had Oat Hills and Leo finished his milk';
+  const ask = async (q) => { about = q.about; return q.shape.parse(sorted({ fixed_note: fixed })); };
+  const f = await family(calendar, undefined, { ask, hear: async (audio, words) => { told = words; return 'Maya had oh tills and we finished his milk'; } });
+  assert.ok(!(await f.nanny.tools()).includes('save_word'));
+  await f.mom.call('save_word', { word: 'Oat Hills', heard: ['oh tills'] });
+  await f.mom.call('save_word', { word: 'Oat Hills', heard: ['goat hills'] });
+  assert.deepEqual(f.store.data.dictionary.map((x) => [x.word, x.heard]), [['Oat Hills', ['oh tills', 'goat hills']]]);
+  const say = async () => { await f.app(new Request(`${base}/voice`, { method: 'POST', headers: { cookie: `ve=${f.nanny.key}`, origin: base, 'content-length': '3' }, body: 'abc' })); await settle(); return f.store.data.notes.at(-1).text; };
+  assert.equal(await say(), fixed);
+  assert.ok(told.includes('Oat Hills') && about.note.includes('Oat Hills') && about.family_words.some((x) => x.misheard_as.includes('oh tills')));
+  fixed = 'Something else entirely';
+  assert.equal(await say(), 'Maya had Oat Hills and we finished his milk');
+  await f.mom.call('save_word', { word: 'oat hills', remove: true });
+  assert.equal(f.store.data.dictionary.length, 0);
 });
 
 test('silence is not mistaken for words, and a single name is an answer', () => {
