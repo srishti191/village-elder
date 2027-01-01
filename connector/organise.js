@@ -37,6 +37,10 @@ Shopping
 - Put each thing in one list: groceries is food and drink for the house. baby is for the children, such as diapers, wipes, formula, clothes and toys. cook is what the cook needs or asked for, or what goes into the dishes the cook will make. home is everything else, including pets.
 - If on_the_shopping_page is true, a bare list of things, such as "milk, eggs, onions", means they need buying.
 
+Allergies
+- When a child had a reaction after a food, or someone says that a child is or may be allergic to something, put the plain name of the food or other cause in allergies with "add", such as "Strawberries". A possible allergy counts until a parent clears it. Also make an entry under Health with what was seen. Dislikes, refusals and sore tummies without a suspected cause are not allergies.
+- Use "clear", with the name exactly as it stands in the child's allergies, only when a parent plainly says that the child is not allergic to it.
+
 Measurements
 - Only for a weight or height that was measured, converted to pounds and inches.
 
@@ -98,6 +102,7 @@ function shapeFor(store) {
     corrects: z.array(z.string()).max(20),
     shopping: z.array(z.object({ item: text(120), details: z.string().max(120), urgent: z.boolean(), list: z.enum(LISTS) })).max(30),
     measurements: z.array(z.object({ child: z.enum(all), weight_lb: z.number().min(2).max(200).nullable(), height_in: z.number().min(12).max(60).nullable() })).max(6),
+    allergies: z.array(z.object({ child: z.enum(names), to: text(80), change: z.enum(['add', 'clear']) })).max(10),
     weekly_topics: z.array(text(300)).max(10),
     instructions: z.array(z.object({ child: z.enum(names), topic: z.enum(TOPICS), text: text(600) })).max(10),
     coming_up: z.array(z.object({ children: z.array(z.enum(all)).min(1), what: text(120), start: z.string().describe('YYYY-MM-DDTHH:MM'), arrive_by: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullable(), where: z.string().max(200), parents_only: z.boolean() })).max(20),
@@ -142,7 +147,7 @@ function apply(store, person, note, sorted) {
   if (sorted.fixed_note !== note.text && safeFix(note.text, sorted.fixed_note, expected(store, person))) Object.assign(note, { heard: note.text, text: sorted.fixed_note });
   const now = localTime();
   const oldest = localTime(new Date(Date.now() - 8 * 864e5));
-  const made = { updates: [], shopping: [], growth: [], topics: [], corrected: [], care: [], ordered: [], coming: [], cancelled: [], milestones: [], pets: [], focus: [], changed: [], daily: [], returned: [], learned: learn(store, person, sorted.misheard, said) };
+  const made = { updates: [], shopping: [], growth: [], topics: [], corrected: [], care: [], ordered: [], coming: [], cancelled: [], milestones: [], pets: [], focus: [], changed: [], daily: [], returned: [], allergies: [], learned: learn(store, person, sorted.misheard, said) };
   for (const id of sorted.corrects) {
     const old = store.data.updates.find((u) => u.id === id && u.by_id === person.id);
     if (old && store.removeUpdate(person, id)) made.corrected.push(old);
@@ -161,6 +166,10 @@ function apply(store, person, note, sorted) {
     const g = { id: newId(), date: now.slice(0, 10), ...(m.weight_lb ? { weight_lb: m.weight_lb } : {}), ...(m.height_in ? { height_in: m.height_in } : {}), by: person.name };
     (store.anyone(m.child).growth ||= []).push(g);
     made.growth.push(g.id);
+  }
+  for (const x of sorted.allergies) {
+    const c = store.find(x.child), had = c.allergies.some((a) => a.toLowerCase() === x.to.toLowerCase());
+    if (x.change === 'add' ? store.addAllergy(person, c, x.to) : had && person.role === 'parent' && !store.clearAllergy(person, c, x.to)) made.allergies.push({ child: c.id, to: x.to, change: x.change });
   }
   for (const x of sorted.pet_care) {
     const p = store.pet(x.pet);
@@ -216,7 +225,7 @@ export function undoNote(store, person, id) {
   const note = notesFor(store, person).find((n) => n.id === id && n.status === 'done');
   if (!note) return false;
   const d = store.data;
-  const { updates, shopping, growth, topics, corrected, care = [], ordered = [], coming = [], cancelled = [], milestones = [], pets = [], focus = [], changed = [], daily = [], returned = [], learned = [], reminder } = note.made;
+  const { updates, shopping, growth, topics, corrected, care = [], ordered = [], coming = [], cancelled = [], milestones = [], pets = [], focus = [], changed = [], daily = [], returned = [], learned = [], allergies = [], reminder } = note.made;
   d.updates = [...d.updates.filter((u) => !(updates.includes(u.id) && u.by_id === person.id)), ...corrected];
   d.shopping = (d.shopping || []).filter((x) => x.ordered_at || !shopping.includes(x.id));
   for (const { before, removed } of changed.toReversed()) {
@@ -225,6 +234,10 @@ export function undoNote(store, person, id) {
   }
   for (const c of [...d.children, ...(d.pets || [])]) c.growth = (c.growth || []).filter((g) => !growth.includes(g.id));
   for (const c of d.children) c.care = (c.care || []).filter((x) => !care.includes(x.id));
+  for (const x of allergies) {
+    const c = store.child(x.child);
+    if (c) c.allergies = [...c.allergies.filter((a) => a.toLowerCase() !== x.to.toLowerCase()), ...(x.change === 'clear' ? [x.to] : [])];
+  }
   for (const x of pets) {
     const p = (d.pets || []).find((y) => y.id === x.pet);
     if (p) p.care = [...p.care.filter((y) => y.id !== x.id), ...(x.before ? [x.before] : [])];
@@ -282,7 +295,7 @@ export async function sortNotes({ store, ask, now = () => Date.now() }) {
         sorted = await ask({ rules: RULES, shape: shapeFor(store), about: {
           note: note.text, speaker: `${person.name}, ${person.role}`, write_the_question_in: person.language || 'English',
           said_at: `${localTime(new Date(note.at))}, ${new Date(note.at).toLocaleDateString('en-US', { weekday: 'long' })}`,
-          children: kids.map((c) => ({ name: c.name, age: ageText(c.birth_date), milestones: Object.fromEntries(listFor(c).filter((m) => m.status !== 'doing it').map((m) => [m.id, m.text])) })),
+          children: kids.map((c) => ({ name: c.name, age: ageText(c.birth_date), allergies: c.allergies, milestones: Object.fromEntries(listFor(c).filter((m) => m.status !== 'doing it').map((m) => [m.id, m.text])) })),
           family_words: expected(store, person).map((word) => ({ word, misheard_as: wordsIn(store.data, languageOf(person)).filter((x) => x.word === word).flatMap((x) => [...x.heard, ...x.maybe]) })),
           pets: (store.data.pets || []).map((p) => ({ name: p.name, kind: p.kind, care_list: (p.care || []).map((x) => x.item) })),
           conversation_so_far: talk(store, person, note).slice(-3),

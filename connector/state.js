@@ -52,6 +52,7 @@ export function stateFor(store, person) {
         ...[...store.data.children, ...(store.data.pets || [])].flatMap((c) => [
           ...(c.growth || []).filter((g) => has(made.growth, g.id)).map((g) => ({ children: [c.id], topic: 'Growth', text: [g.weight_lb && `${g.weight_lb} lb`, g.height_in && `${g.height_in} in`].filter(Boolean).join(', ') })),
           ...(c.care || []).filter((x) => has(made.care, x.id)).map((x) => ({ children: [c.id], topic: 'Instruction', text: t(x.text) })),
+          ...(made.allergies || []).filter((x) => x.child === c.id).map((x) => ({ children: [c.id], topic: x.change === 'add' ? 'Allergy list' : 'Allergy cleared', text: t(x.to) })),
           ...(made.focus || []).filter((x) => x.child === c.id && c.focus).map(() => ({ children: [c.id], topic: 'Focus', text: t(c.focus.text) })),
           ...(made.milestones || []).filter((m) => m.child === c.id).map((m) => ({ children: [c.id], topic: 'Milestone', text: t(milestoneText(m.id)), status: c.milestones?.[m.id]?.status || 'not marked' })),
         ]),

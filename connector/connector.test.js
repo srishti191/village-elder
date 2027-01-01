@@ -224,7 +224,7 @@ test('each person gets their own reminder, once a day, on their own phone', asyn
   await f.end();
 });
 
-const sorted = (x) => ({ entries: [], corrects: [], shopping: [], shopping_changes: [], measurements: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], milestones: [], pet_care: [], focus: [], ordered: [], daily_done: [], returned: [], answers_check_in: false, reminder: null, fixed_note: null, misheard: [], asks: null, question: null, ...x });
+const sorted = (x) => ({ entries: [], corrects: [], shopping: [], shopping_changes: [], measurements: [], allergies: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], milestones: [], pet_care: [], focus: [], ordered: [], daily_done: [], returned: [], answers_check_in: false, reminder: null, fixed_note: null, misheard: [], asks: null, question: null, ...x });
 const entry = (children, topic, text, x) => ({ children, topic, text, amount: null, oz: null, stool: null, where: null, times: null, when: `${today}T00:00`, parents_only: false, ...x });
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
@@ -975,5 +975,23 @@ test('only the listed senders are read, and each email once', async () => {
   assert.deepEqual(seen, ['m1']);
   assert.ok(queries.every((q) => /^from:\S+@(tadpoles|costco)\.com /.test(q)));
   assert.equal((await f.nanny.state()).children.find((c) => c.name === 'Leo').school[0].text, 'Shared a toy.');
+  await f.end();
+});
+
+test('a possible allergy said in the chat joins the list, and only a parent clears it', async () => {
+  let change = 'add';
+  const ask = async (q) => q.shape.parse('question' in q.about ? { kind: 'chat', answer: 'Noted.', used: [], sources: [] } : sorted({ allergies: [{ child: 'Leo', to: 'Strawberries', change }] }));
+  const f = await family(calendar, undefined, { ask }), leo = () => f.store.find('Leo').allergies.filter((a) => a === 'Strawberries').length;
+  const say = async (who, text) => { await who.web('/ask', { text }); await settle(); return (await who.state()).talk.at(-1); };
+  const first = await say(f.nanny, 'Leo got a rash after strawberries');
+  assert.deepEqual([leo(), first.saved[0].topic, first.saved[0].text], [1, 'Allergy list', 'Strawberries']);
+  await say(f.nanny, 'Again'); assert.equal(leo(), 1);
+  change = 'clear';
+  await say(f.nanny, 'He is fine with them'); assert.equal(leo(), 1); // The nanny can't clear one.
+  await say(f.mom, 'He is fine with them'); assert.equal(leo(), 1); // Somebody else added it, so both parents decide.
+  await f.nanny.web('/tell/undo', { id: first.id }); assert.equal(leo(), 0);
+  change = 'add'; await say(f.mom, 'Strawberries again'); assert.equal(leo(), 1);
+  change = 'clear'; const gone = await say(f.mom, 'The doctor says he is not allergic'); assert.deepEqual([leo(), gone.saved[0].topic], [0, 'Allergy cleared']);
+  await f.mom.web('/tell/undo', { id: gone.id }); assert.equal(leo(), 1);
   await f.end();
 });

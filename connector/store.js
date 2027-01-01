@@ -2,6 +2,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { checkMeals } from './rules.js';
 import { milestoneText } from './milestones.js';
 
 const hash = (key) => createHash('sha256').update(key).digest('hex');
@@ -283,6 +284,23 @@ export function openStore(file) {
         && (person.role === 'parent' || !u.parents_only) && Math.abs(minutes(u.when) - minutes(when)) <= 45);
     },
     // Changes to standing facts are kept, so it is always clear who changed what.
+    // Meals in this week's plan that are no longer safe go too. Gives back what it took out, or null if nothing was new.
+    addAllergy(person, c, allergy) {
+      if (c.allergies.some((a) => a.toLowerCase() === allergy.toLowerCase())) return null;
+      c.allergies.push(allergy);
+      const unsafe = c.plan?.meals?.filter((m) => checkMeals(c, [m]).length) || [];
+      if (unsafe.length) c.plan.meals = c.plan.meals.filter((m) => !unsafe.includes(m));
+      this.note(person, c, `Added allergy: ${allergy}`);
+      return unsafe;
+    },
+    // Who added an allergy that this person may not clear alone, or nothing if it was cleared.
+    clearAllergy(person, c, allergy, bothAgree = false) {
+      const same = (a) => a.toLowerCase() === allergy.toLowerCase();
+      const added = (c.history || []).findLast((h) => h.text.toLowerCase() === `added allergy: ${allergy}`.toLowerCase());
+      if (added && added.by !== person.name && !bothAgree) return added.by;
+      c.allergies = c.allergies.filter((a) => !same(a));
+      this.note(person, c, `Removed allergy: ${allergy}`);
+    },
     note(person, child, text) {
       (child.history ||= []).push({ at: new Date().toISOString(), by: person.name, text });
       store.save();

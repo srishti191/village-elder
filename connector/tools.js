@@ -89,15 +89,11 @@ export function buildServer({ store, person, pageUrl, joinUrl, get }) {
       const same = (a) => a.toLowerCase() === allergy.toLowerCase();
       if (action === 'remove') {
         if (!c.allergies.some(same)) return refuse(`${allergy} is not on the list: ${c.allergies.join(', ') || 'none'}.`);
-        const added = (c.history || []).findLast((h) => h.text.toLowerCase() === `added allergy: ${allergy}`.toLowerCase());
-        if (added && added.by !== person.name && !both_parents_agree) return refuse(`${added.by} added this allergy. Ask whether both parents agree to remove it. Until then it stays.`);
-        c.allergies = c.allergies.filter((a) => !same(a));
-        store.note(person, c, `Removed allergy: ${allergy}`);
+        const by = store.clearAllergy(person, c, allergy, both_parents_agree);
+        if (by) return refuse(`${by} added this allergy. Ask whether both parents agree to remove it. Until then it stays.`);
         return say(`Removed. Allergies now: ${c.allergies.join(', ') || 'none'}.`);
       }
-      if (!c.allergies.some(same)) { c.allergies.push(allergy); store.note(person, c, `Added allergy: ${allergy}`); }
-      const unsafe = c.plan?.meals.filter((m) => checkMeals(c, [m]).length) || [];
-      if (unsafe.length) { c.plan.meals = c.plan.meals.filter((m) => !unsafe.includes(m)); store.save(); }
+      const unsafe = store.addAllergy(person, c, allergy) || [];
       return say(`Allergies now: ${c.allergies.join(', ')}.${unsafe.length ? ` Removed from this week's plan: ${unsafe.map((m) => m.name).join(', ')}.` : ''}`);
     });
 
