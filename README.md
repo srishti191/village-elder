@@ -4,6 +4,14 @@ It takes a village to raise a child. Village Elder is an AI helper for the villa
 
 Someone says, "She ate most of her pasta, he had a fever after lunch, and we're almost out of wipes." Village Elder sorts that into the right child's record and the shopping list. Later, another parent asks how the day went and gets the answer.
 
+## The design on two pages
+
+These pages show the app, how a voice note becomes a saved record, and how the models were chosen and tested. They are also a [PDF](docs/village-elder.pdf). The screens are real, with every name changed.
+
+![The app's screens, and the six steps from talking to an updated app](docs/page-1.png)
+
+![The test recordings, the results for each speech model, security, cost and what comes next](docs/page-2.png)
+
 ## What it does
 
 - **Remembers** meals, poops, illness, growth, likes, new skills and how the parents want things done.
@@ -11,7 +19,7 @@ Someone says, "She ate most of her pasta, he had a fever after lunch, and we're 
 - **Answers questions with expert advice,** naming the parenting experts each answer is based on. You choose the experts, and you can add your own books.
 - **Plans** meals, activities and library story times, and checks meals for recorded allergies and common choking hazards.
 - **Looks after pets too,** with their vaccines, exams and weights.
-- **Shows three things for today** for each child, and keeps everything else in a menu.
+- **Shows a few things for today** for each child, and keeps everything else in a menu.
 - **Asks how the day went,** and lets people just talk.
 
 It supports a family's judgement. It isn't medical care, and its safety checks can miss things.
@@ -24,11 +32,12 @@ It supports a family's judgement. It isn't medical care, and its safety checks c
 | `guides/` | How to do particular jobs, such as finding what matters in school emails |
 | `resources/` | Trusted sources on sleep, food, behaviour, constipation and potty training |
 | `connector/` | The program that keeps the shared memory and checks who is asking |
+| `docs/` | The two-page design |
 | `SETUP.md` | How to set it up for your own family |
 
 ## Your family's information stays yours
 
-This repository has no real child in it. When you set it up, everything about your family goes into a folder called `data/` on your own computer, which Git ignores. When someone asks Claude a question, the parts of the record needed for the answer are sent to Claude.
+This repository doesn't name any real child. When you set it up, everything about your family goes into a folder called `data/` on your own computer, which Git ignores. When someone asks Claude a question, the parts of the record needed for the answer are sent to Claude.
 
 Books, courses and guides are copyrighted, so only links and short descriptions are here. This project isn't affiliated with any of the authors or organisations it lists.
 
