@@ -64,6 +64,44 @@ export function openStore(file) {
       return { id: now.id, before };
     },
     person: (key) => (key ? data.people.find((p) => p.key_hash === hash(key)) : undefined),
+    // Each phone or browser has its own sign-in. A person's key is only for their Claude.
+    onPhone: (key) => (key ? data.people.find((p) => p.devices?.some((d) => d.hash === hash(key))) : undefined),
+    addPhone(person) {
+      const p = data.people.find((x) => x.id === person.id), key = randomBytes(24).toString('base64url');
+      p.devices = [...(p.devices || []), { hash: hash(key), at: new Date().toISOString() }].slice(-12);
+      store.save();
+      return key;
+    },
+    removePhone(key) {
+      for (const p of data.people) if (p.devices) p.devices = p.devices.filter((d) => d.hash !== hash(key));
+      store.save();
+    },
+    // Signs a person out everywhere, and cancels any link that has not been used.
+    removePhones(person) {
+      const p = data.people.find((x) => x.id === person.id);
+      Object.assign(p, { devices: [], invites: [] });
+      delete p.old_sign_in_until;
+      store.save();
+    },
+    // A link works once and only for a while. A new link replaces an unused one. The
+    // Home Screen icon gets its own code, because on an iPhone it starts signed out.
+    invite(person, kind = 'link') {
+      const p = data.people.find((x) => x.id === person.id), code = randomBytes(24).toString('base64url'), now = new Date().toISOString();
+      const kept = (p.invites || []).filter((x) => x.until > now && !(kind === 'link' && x.kind === 'link'));
+      p.invites = [...kept, { hash: hash(code), kind, until: new Date(Date.now() + (kind === 'link' ? 72 : 24) * 36e5).toISOString() }].slice(-8);
+      store.save();
+      return code;
+    },
+    useInvite(code) {
+      const now = new Date().toISOString();
+      for (const p of data.people) {
+        const x = code && p.invites?.find((y) => y.hash === hash(code) && y.until > now);
+        if (!x) continue;
+        p.invites = p.invites.filter((y) => y !== x);
+        return { person: p, key: store.addPhone(p) };
+      }
+      return null;
+    },
     // Only a hash is kept, so a lost key can be replaced but not read back.
     addPerson(name, role, { tests = false, weekly = false, language } = {}) {
       if (!ROLES.includes(role)) throw new Error(`The role must be ${ROLES.join(' or ')}.`);

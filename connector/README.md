@@ -33,7 +33,7 @@ Run `npm install`, then give people access:
     node people.js add "Dad" parent weekly
     node people.js add "Rosa" nanny
 
-The word `tests` lets that parent add test results, and `weekly` sends that parent a Sunday summary. Each command prints a private link for the web page and a key for Claude. Both are shown once. `node people.js remove "Rosa"` ends that person's access. Don't run these commands at the same moment that someone is saving an update.
+The word `tests` lets that parent add test results, and `weekly` sends that parent a Sunday summary. Each command prints a link for the app and a key for Claude. Both are shown once. The link works once, within three days: it signs in one phone, shows how to add the app to the Home Screen, and then stops working, so it can't be passed on. `node people.js link "Rosa"` makes a new one, and `node people.js sign-out "Rosa"` signs out all of that person's phones. A parent can also ask their Claude to do either. `node people.js remove "Rosa"` ends that person's access. Don't run these commands at the same moment that someone is saving an update.
 
 Start the program with `npm start`. To connect Claude Code, run:
 

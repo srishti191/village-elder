@@ -52,7 +52,7 @@ const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() 
 
 export const summaries = (c) => (c.tests || []).filter((t) => t.for_everyone).map((t) => ({ date: t.date, summary: t.for_everyone }));
 
-export function buildServer({ store, person, pageUrl, get }) {
+export function buildServer({ store, person, pageUrl, joinUrl, get }) {
   // Parents hear about waiting items whenever they open a chat, so nobody has to remember them.
   const waiting = () => {
     const { needed } = store.shopping();
@@ -196,6 +196,22 @@ export function buildServer({ store, person, pageUrl, get }) {
   if (parent) tool('read_usage', 'See how the app is being used', "Counts for the last days: how often each person opened the app, spoke and checked things off, which cards were done or ignored, and the appointments ahead. Use it for the family's weekly review. It never holds anyone's words. Low numbers say that something isn't useful or easy enough yet, and are not a judgement of anyone.",
     { days: z.number().int().min(1).max(60).default(7) }, { readOnlyHint: true, openWorldHint: false },
     async ({ days }) => say(JSON.stringify(usageReport(store, person, days), null, 1)));
+
+  if (parent) tool('make_sign_in_link', 'Make a sign-in link', 'Make a link that puts the app on one phone for someone who already has access. It works once, within three days, and replaces any link of theirs that was not used. Make one only when a parent asks, show it once, and remind them to send it only to that person.',
+    { name: short }, { readOnlyHint: false, destructiveHint: false, openWorldHint: false },
+    async ({ name }) => {
+      const p = store.data.people.find((x) => x.name.toLowerCase() === name.toLowerCase());
+      return p ? say(`${joinUrl(store.invite(p))}\nIt works once, within three days. Send it only to ${p.name}, who should open it on the phone they will use.`) : say(`Nobody called ${name} has access.`);
+    });
+
+  if (parent) tool('sign_out_phones', "Sign out someone's phones", 'Sign a person out of the app on all their phones and cancel any link they have not used, such as when a phone is lost. Their Claude connection, if they have one, is not affected. Do this only when a parent asks.',
+    { name: short }, { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    async ({ name }) => {
+      const p = store.data.people.find((x) => x.name.toLowerCase() === name.toLowerCase());
+      if (!p) return say(`Nobody called ${name} has access.`);
+      store.removePhones(p);
+      return say(`${p.name} is signed out everywhere, and needs a new link to come back.`);
+    });
 
   if (parent) tool('save_plan', 'Save a step-by-step plan', "Put a plan on a child's page, such as moving from formula to food, or what helps with teething. Everyone with access sees it. Give a step a start date if it has one, and the page shows the step for today. Base anything about health or feeding on current pediatric guidance and give the pages. A plan with the same title is replaced.",
     { child, title: short, lead: z.string().trim().min(1).max(400).describe('The one thing to know, in a sentence or two'), steps: z.array(z.object({ title: short, text: long, from: date.optional() })).min(1).max(12), sources: z.array(z.object({ title: short, url: z.string().regex(/^https:\/\/\S+$/).max(400) })).max(6).default([]), remove: z.boolean().optional() },

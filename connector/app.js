@@ -7,29 +7,36 @@ import { createMcpHandler } from '@modelcontextprotocol/server';
 import { answerQuestions } from './elder.js';
 import { addNote, notesFor, sortNotes, undoNote } from './organise.js';
 import { STATUSES } from './milestones.js';
-import { appPage, joinPage, renderAbout, renderWeek, signedOutPage, weeklyPage } from './page.js';
+import { appPage, joinPage, welcomePage, renderAbout, renderWeek, signedOutPage, weeklyPage } from './page.js';
 import { defaultReminder, notify, validSubscription } from './push.js';
 import { stateFor, translateNew } from './state.js';
 import { buildServer, localTime } from './tools.js';
 
 const CSP = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; connect-src 'self'; img-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'";
 const ICON = readFileSync(new URL('./icon.png', import.meta.url));
-// The Home Screen icon opens this person's own link, so that they stay signed in.
+// The Home Screen icon carries a code that signs it in once, the first time it opens.
 const manifest = (key) => JSON.stringify({ name: 'Village Elder', short_name: 'Village', id: '/', start_url: key ? `/join#${key}` : '/', scope: '/', display: 'standalone', background_color: '#f5f1e9', theme_color: '#f5f1e9', icons: [{ src: '/icon.png', sizes: '512x512', type: 'image/png' }] });
 const SW_JS = `addEventListener('push',e=>{const d=e.data.json();e.waitUntil(registration.showNotification(d.title,{body:d.body,icon:'/icon.png',data:d.url,tag:d.tag}))});
 addEventListener('notificationclick',e=>{e.notification.close();e.waitUntil(clients.openWindow(e.notification.data))});`;
 const UI_JS = readFileSync(new URL('./ui.js', import.meta.url));
-const JOIN_JS = `const k=location.hash.slice(1)||'';history.replaceState(null,'','/join');
-fetch('/sign-in',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:k})}).then(r=>{if(r.ok)location.replace('/');else document.querySelector('p').textContent='This link no longer works. Ask a parent for a new one.'});`;
+// The icon keeps its first address for ever, so someone already signed in goes straight on.
+// A link waits for a tap, because message apps can open links to draw a preview.
+const JOIN_JS = `const k=location.hash.slice(1),p=document.querySelector('p'),b=document.querySelector('button');
+const app=navigator.standalone||matchMedia('(display-mode:standalone)').matches;
+const go=()=>{b.hidden=true;fetch('/sign-in',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:k})}).then(r=>{if(r.ok)location.replace(app?'/':'/welcome');else p.textContent=p.dataset.old},()=>{b.hidden=false})};
+b.onclick=go;
+fetch('/state').then(r=>{if(r.ok)location.replace('/');else if(!k)p.textContent=p.dataset.old;else if(app)go();else{p.textContent=p.dataset.tap;b.hidden=false}},()=>{p.textContent=p.dataset.tap;b.hidden=false});`;
 
 export function createApp({ store, base, get, send: deliver, ask, hear }) {
   const home = new URL(base), seen = new Map();
-  const mcp = createMcpHandler(({ authInfo }) => buildServer({ store, get, person: authInfo.extra.person, pageUrl: (c) => `${base}/week/${c.id}` }));
+  const mcp = createMcpHandler(({ authInfo }) => buildServer({ store, get, person: authInfo.extra.person, pageUrl: (c) => `${base}/week/${c.id}`, joinUrl: (code) => `${base}/join#${code}` }));
   const send = (body, status = 200, headers = {}) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff', 'content-security-policy': CSP, ...(home.protocol === 'https:' ? { 'strict-transport-security': 'max-age=31536000' } : {}), ...headers } });
   // Answers don't hold up the translations, or the other way round.
   const sort = () => { if (ask) sortNotes({ store, ask }).then(() => Promise.all([answerQuestions({ store, ask }), translateNew({ store, ask })])).catch((e) => console.error('Sorting failed:', e.message)); };
   // Enough for any day, and a stop if something goes wrong on a phone.
   const tooMany = (person) => notesFor(store, person).filter((n) => n.at > new Date(Date.now() - 864e5).toISOString()).length >= 60;
+  const phoneKey = (req) => req.headers.get('cookie')?.match(/(?:^|; )ve=([\w-]+)/)?.[1];
+  const cookie = (key) => `ve=${key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=${key ? 31536000 : 0}${home.protocol === 'https:' ? '; Secure' : ''}`;
   const go = (to) => send(null, 303, { location: to });
 
   return async (req) => {
@@ -50,7 +57,7 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
     if (url.pathname === '/join.js') return send(JOIN_JS, 200, { 'content-type': 'text/javascript' });
     if (url.pathname === '/sw.js') return send(SW_JS, 200, { 'content-type': 'text/javascript' });
     if (url.pathname === '/ui.js') return send(UI_JS, 200, { 'content-type': 'text/javascript' });
-    if (url.pathname === '/manifest.json') { const key = req.headers.get('cookie')?.match(/(?:^|; )ve=([\w-]+)/)?.[1]; return send(manifest(store.person(key) && key), 200, { 'content-type': 'application/manifest+json' }); }
+    if (url.pathname === '/manifest.json') { const p = store.onPhone(phoneKey(req)); return send(manifest(p && store.invite(p, 'icon')), 200, { 'content-type': 'application/manifest+json' }); }
     if (url.pathname === '/icon.png') return send(ICON, 200, { 'content-type': 'image/png', 'cache-control': 'max-age=86400' });
     // Browsers always send Origin with these, so its absence means something else is calling.
     if (req.method === 'POST' && !origin) return send('Not allowed', 403);
@@ -61,18 +68,22 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
       const raw = typed ? (await req.formData().catch(() => new FormData())).get('key') : (await req.json().catch(() => ({}))).key;
       // A Home Screen app starts signed out, so its page accepts the whole link or just the key.
       const key = typeof raw === 'string' ? raw.trim().split('#').pop() : '';
-      if (!store.person(key)) return typed ? send(signedOutPage(true), 401) : send('No', 401);
-      return send(null, typed ? 303 : 204, { ...(typed ? { location: '/' } : {}), 'set-cookie': `ve=${key}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000${home.protocol === 'https:' ? '; Secure' : ''}` });
+      const used = store.useInvite(key);
+      if (!used) return typed ? send(signedOutPage(true), 401) : send('No', 401);
+      return send(null, typed ? 303 : 204, { ...(typed ? { location: '/' } : {}), 'set-cookie': cookie(used.key) });
     }
 
-    const person = store.person(req.headers.get('cookie')?.match(/(?:^|; )ve=([\w-]+)/)?.[1]);
+    // Phones that signed in before links expired are moved to their own sign-in when they next open the app.
+    const before = store.person(phoneKey(req)), old = before?.old_sign_in_until > new Date().toISOString() ? before : undefined;
+    const person = store.onPhone(phoneKey(req)) || old;
     // The log says who opened the app, or that a visitor was stopped here. It never holds a key.
     if (url.pathname === '/') console.log(`${localTime()} ${person ? `${person.name} opened the app` : 'A visitor without a key saw only the sign-in page'} (${(req.headers.get('user-agent') || '').match(/iPhone|iPad|Android|Macintosh|Windows/)?.[0] || 'other'})`);
     if (!person) return send(signedOutPage(), 401);
-    if (url.pathname === '/sign-out' && req.method === 'POST') return send(null, 204, { 'set-cookie': `ve=; Path=/; HttpOnly; SameSite=Strict; Max-Age=0${home.protocol === 'https:' ? '; Secure' : ''}` });
+    if (url.pathname === '/sign-out' && req.method === 'POST') { store.removePhone(phoneKey(req)); return send(null, 204, { 'set-cookie': cookie('') }); }
     // The record may be read again while a request arrives, so find the person in the newest one before changing them.
     const me = () => store.data.people.find((p) => p.id === person.id) || person;
-    if (url.pathname === '/' && req.method === 'GET') return send(appPage());
+    if (url.pathname === '/' && req.method === 'GET') return send(appPage(), 200, old ? { 'set-cookie': cookie(store.addPhone(old)) } : {});
+    if (url.pathname === '/welcome' && req.method === 'GET') return send(welcomePage(person));
     if (['/check-in', '/shopping', '/reminders'].includes(url.pathname) && req.method === 'GET') return go('/');
     if (url.pathname === '/state' && req.method === 'GET') {
       // The open page asks every few seconds, so a visit is the first time in half an hour.

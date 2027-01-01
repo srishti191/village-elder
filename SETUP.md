@@ -22,7 +22,7 @@ The connector needs Node.js 24.2 or newer.
     node people.js add "Test Parent" parent tests
     npm start
 
-The `add` command prints a private link and a key, once. Open the link in a browser on the same computer. Try it with an invented child until you are comfortable with how it works, then delete `connector/local-data/`.
+The `add` command prints a one-time sign-in link and a key, once. Open the link in a browser on the same computer. Try it with an invented child until you are comfortable with how it works, then delete `connector/local-data/`.
 
 ## 2. Create your family
 
@@ -57,7 +57,7 @@ Don't give a helper an ordinary Claude Code session on your computer, because it
 There are two ways:
 
 - **An app that reaches Claude Code on your computer,** such as Paseo. The connector can then stay private to the computer.
-- **A public address.** Put the connector behind HTTPS, for example with a Cloudflare Tunnel, and set `BASE_URL` to that address. Each person can then open their private link on their phone, or add the address and their key as a connector in the Claude app. Anyone on the internet can reach the sign-in page, so treat each key like a house key.
+- **A public address.** Put the connector behind HTTPS, for example with a Cloudflare Tunnel, and set `BASE_URL` to that address. Each person can then open their one-time link on their phone and add the app to their Home Screen, or add the address and their key as a connector in the Claude app. Anyone on the internet can reach the sign-in page, so treat each key like a house key.
 
 Keep the program running with your computer's own service manager, such as `launchd` on a Mac or `systemd` on Linux. Pass it the same `STORE`, `BASE_URL` and `PORT` each time.
 
