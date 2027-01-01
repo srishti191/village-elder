@@ -6,7 +6,7 @@ import { calmFor } from './calm.js';
 import { languageOf, wordsIn } from './dictionary.js';
 import { EXPERTS, tipsFor } from './experts.js';
 import { listFor, milestoneText } from './milestones.js';
-import { checkInDue, checkInEvery, notesFor } from './organise.js';
+import { chatStart, checkInDue, checkInEvery, notesFor } from './organise.js';
 import { ageInMonths, ageText, EMERGENCY } from './rules.js';
 import { clashes, suitsAge } from './storytimes.js';
 import { storiesToday } from './today.js';
@@ -65,10 +65,11 @@ export function stateFor(store, person) {
         ...(own ? made.learned || [] : []).map((x) => ({ topic: 'Dictionary', text: `${x.heard} → ${x.word}` })),
         ...(own && made.reminder !== undefined ? [{ topic: 'Reminder', text: person.reminder.time }] : []),
   ];
+  const start = chatStart(store, person);
   const said = (note) => {
     const made = note.made;
     return {
-      id: note.id, chat: !!(note.asks || note.answer), at: localTime(new Date(note.at)), status: note.status, slow: note.tries > 0, words: note.text, urgent: EMERGENCY.test(note.text), question: note.question, asking: note.status === 'done' && !!note.asks && !note.answer, answer: note.answer, based_on: note.based_on, sources: note.sources,
+      id: note.id, chat: !!(note.asks || note.answer), here: !!(note.chat || note.asks || note.question), now: note.at >= start, own: note.own, at: localTime(new Date(note.at)), status: note.status, slow: note.tries > 0, words: note.text, urgent: EMERGENCY.test(note.text), question: note.question, asking: note.status === 'done' && !!note.asks && !note.answer, answer: note.answer, based_on: note.based_on, sources: note.sources,
       saved: made && savedFrom(made, true),
       corrected: !!(made?.corrected?.length || made?.cancelled?.length),
     };

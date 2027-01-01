@@ -119,6 +119,17 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
       sort();
       return send(note.id, 200, { 'content-type': 'text/plain' });
     }
+    // A tapped suggestion is asked in the same way as something said aloud.
+    if (url.pathname === '/ask' && req.method === 'POST') {
+      const words = String((await req.formData()).get('text') || '').trim();
+      if (!words || words.length > 200) return send('Nothing to ask', 400);
+      if (tooMany(person)) return send('Too many notes today', 429);
+      const note = addNote(store, person, words, 'chat');
+      count(store, person, 'notes');
+      sort();
+      return send(note.id, 200, { 'content-type': 'text/plain' });
+    }
+    if (url.pathname === '/chat/new' && req.method === 'POST') { me().chat_from = new Date().toISOString(); store.save(); return send(null, 204); }
     if (['/tell/undo', '/tell/again'].includes(url.pathname) && req.method === 'POST') {
       const id = String((await req.formData()).get('id'));
       if (url.pathname === '/tell/undo') undoNote(store, person, id);

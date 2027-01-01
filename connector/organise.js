@@ -251,7 +251,15 @@ export function undoNote(store, person, id) {
 }
 
 // The last few things this person and Village Elder said to each other.
-export const talk = (store, person, note) => notesFor(store, person).filter((n) => n.at < note.at && n.at > new Date(Date.parse(note.at) - 12 * 36e5).toISOString() && n.status === 'done').slice(0, 6).reverse().map((n) => ({ they_said: n.text, ...(n.answer ? { you_answered: n.answer } : {}) }));
+// A conversation ends when the person starts a new one, or after three quiet hours.
+const QUIET = 3 * 36e5;
+export function chatStart(store, person, now = Date.now()) {
+  let start = now;
+  const from = store.data.people.find((p) => p.id === person.id)?.chat_from || '';
+  for (const n of notesFor(store, person)) { const at = Date.parse(n.at); if (at > now) continue; if (n.at <= from || start - at > QUIET) break; start = at; }
+  return new Date(start).toISOString();
+}
+export const talk = (store, person, note) => notesFor(store, person).filter((n) => n.at < note.at && n.at >= chatStart(store, person, Date.parse(note.at)) && n.status === 'done').slice(0, 6).reverse().map((n) => ({ they_said: n.text, ...(n.answer ? { you_answered: n.answer } : {}) }));
 
 let busy = false;
 // Sorts everything that is waiting, one note at a time. It runs when a note

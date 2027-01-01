@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { createApp } from './app.js';
-import { answerQuestions, familyNotes } from './elder.js';
+import { answerQuestions, checkCredits, familyNotes } from './elder.js';
 import { EXPERTS, tipsFor } from './experts.js';
 import { findPassages } from './library.js';
 import { addNote, forgetOldNotes, sortNotes } from './organise.js';
@@ -231,7 +231,7 @@ const settle = () => new Promise((r) => setTimeout(r, 20));
 test('someone talks, and the note is sorted, shown and can be undone', async () => {
   let reply;
   const asked = [];
-  const ask = async (q) => { asked.push(q.about); if (reply instanceof Error) throw reply; return q.shape.parse('question' in q.about ? { answer: 'She ate dal.', based_on: [], sources: [] } : reply); };
+  const ask = async (q) => { asked.push(q.about); if (reply instanceof Error) throw reply; return q.shape.parse('question' in q.about ? { kind: 'facts', answer: 'She ate dal.', used: [], sources: [] } : reply); };
   let heard = 'Maya ate most of her dal and we are out of wipes';
   const f = await family(calendar, undefined, { ask, hear: async (audio, names) => { assert.ok(audio.length && names.includes('Maya')); return heard; } });
   const voice = (length = 3) => f.app(new Request(`${base}/voice`, { method: 'POST', headers: { cookie: `ve=${f.nanny.phone}`, origin: base, 'content-length': String(length) }, body: 'abc' }));
@@ -425,7 +425,8 @@ test('answers are built on the experts, and private notes reach only parents', a
   const ask = async (q) => {
     if (!('question' in q.about)) return q.shape.parse(q.about.note === 'ask' ? sorted({ asks: 'What next?' }) : sorted({ entries: [entry(['Leo'], 'Food', 'Ate rice.')] }));
     asked.push(q); await new Promise((r) => { release = r; });
-    return q.shape.parse({ answer: 'Stay calm.', based_on: [{ expert: names[3], idea: 'Tell, don’t ask' }], sources: [] });
+    const tip = q.about.expert_tips.find((x) => x.expert === names[3]);
+    return q.shape.parse({ kind: 'advice', answer: 'Stay calm.', used: [{ id: tip.id, words: tip.text.slice(0, 60), idea: 'Tell, don’t ask', expert: names[0] }], sources: [] });
   };
   const f = await family(calendar, undefined, { ask });
   const add = (who, words) => addNote(f.store, f.store.data.people.find((p) => p.name === who), words);
@@ -442,6 +443,49 @@ test('answers are built on the experts, and private notes reach only parents', a
   const said = (await f.nanny.state()).talk.at(-1);
   assert.deepEqual([said.answer, said.based_on[0].expert], ['Stay calm.', names[3]]);
   assert.ok(!JSON.stringify(await f.mom.state()).includes('Stay calm.'));
+  await f.end();
+});
+
+test('an expert is credited only for words that are in their own source', async () => {
+  const [becky, jamie, karp] = ['Kennedy', 'Glowacki', 'Karp'].map((n) => EXPERTS.find((e) => e.name.includes(n)).name);
+  const items = [
+    { id: 'b1', kind: 'book', expert: becky, text: 'Two things are true: I won’t let you hit, and you’re allowed to be mad.' },
+    { id: 'b2', kind: 'book', expert: null, text: 'When your baby coos, coo back to her and wait for an answer.' },
+    { id: 'n3', kind: 'notes', expert: null, mixed: true, text: `Glowacki prompts at natural breaks such as waking up. ${'Other words here. '.repeat(80)} Offer water with every meal and snack.` },
+  ];
+  const check = (answer, used, more) => checkCredits({ kind: 'advice', answer, used: used.map(([id, words, expert = null]) => ({ id, words, expert, idea: 'x' })), sources: [], ...more }, items);
+  let c = check('Dr. Becky says to hold the limit, as Kennedy puts it.', [['b1', '“I won\'t let you hit, and you\'re allowed to be mad.”', karp]]);
+  assert.deepEqual([c.based_on.map((b) => b.expert), c.wrong, c.own], [[becky], [], false]); // The source decides, not the AI.
+  c = check('Karp would say it back.', [['b1', 'I won’t let you hit, and you’re allowed to be mad.']]);
+  assert.deepEqual(c.wrong, [karp]);
+  c = check('Kennedy says to count to ten.', [['b1', 'Count slowly to ten before you answer them.']]);
+  assert.deepEqual([c.based_on, c.wrong], [[], [becky]]); // Words that aren't there count for nothing.
+  c = check('Coo back.', [['b2', 'When your baby coos, coo back to her', becky]]);
+  assert.deepEqual([c.based_on, c.own], [[], true]);
+  assert.deepEqual(check('x', [['n3', 'prompts at natural breaks such as waking up', jamie]]).based_on.map((b) => b.expert), [jamie]);
+  assert.deepEqual(check('x', [['n3', 'Offer water with every meal and snack.', jamie]]).based_on, []); // Too far from the name.
+  c = check('Karp has a page on this.', [], { sources: [{ title: 'a', url: 'https://www.happiestbaby.com/a' }, { title: 'b', url: 'https://evil.example/b' }] });
+  assert.deepEqual([c.sources.length, c.wrong], [1, []]);
+
+  // A wrong credit is sent back. If it keeps happening, the answer is not shown.
+  let n = 0, good = 2;
+  const ask = async (q) => { if (!('question' in q.about)) return q.shape.parse(sorted({ asks: q.about.note })); n++; return q.shape.parse({ kind: 'advice', answer: n < good ? 'Karp says wait.' : 'Wait a little.', used: [], sources: [] }); };
+  const f = await family(calendar, undefined, { ask });
+  const tap = (text) => f.nanny.web('/ask', { text }), settle = () => new Promise((r) => setTimeout(r, 60));
+  assert.equal((await tap('What can I do with Leo right now?')).status, 200);
+  await settle();
+  let said = (await f.nanny.state()).talk.at(-1);
+  assert.deepEqual([said.answer, said.own, said.here, said.now, n], ['Wait a little.', true, true, true, 2]);
+  assert.equal((await tap('x'.repeat(201))).status, 400);
+  // A new chat starts empty, and the old one is kept.
+  await new Promise((r) => setTimeout(r, 5));
+  await f.nanny.web('/chat/new', {});
+  assert.ok((await f.nanny.state()).talk.every((x) => !x.now));
+  await new Promise((r) => setTimeout(r, 5));
+  n = 0; good = 9;
+  await tap('And now?'); await settle();
+  said = (await f.nanny.state()).talk;
+  assert.ok(n === 3 && !said.at(-1).answer.includes('Karp') && said.at(-1).now && !said.at(-2).now);
   await f.end();
 });
 

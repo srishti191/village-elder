@@ -5,7 +5,7 @@
 import { join } from 'node:path';
 import * as z from 'zod/v4';
 import { NOTES } from './config.js';
-import { EXPERTS, tipsFor } from './experts.js';
+import { authorOf, EXPERTS, tipsFor } from './experts.js';
 import { findPassages } from './library.js';
 import { listFor } from './milestones.js';
 import { ageInMonths, ageText } from './rules.js';
@@ -16,7 +16,7 @@ Write for a tired person with one minute. Use plain, warm American English, shor
 For each child, in the order given:
 - went: one to three things worth knowing about this week, at most 18 words each, such as something new, something enjoyed, a pattern or an illness. Use only this_week, and compare with week_before only if both have enough in them. A day with nothing recorded means that nobody wrote anything down. If little was recorded, give one line that says so plainly, and never guess. Don't bring up a single hard moment from school unless the focus helps with it.
 - focus: the one thing that matters most to practice next week. If family_focus is set, use that, and make it one small step more specific. Otherwise choose from the child's age, what happened lately and what the experts say. title is at most six words. why is one sentence, at most 22 words, about how it helps this child.
-- tips: exactly three things to do in ordinary moments next week, at most 25 words each, at least two of them for the focus. Each says exactly what to do or say. Start from the experts' tips and passages, in your own words, and name that expert exactly as listed. Only if nothing there fits is a tip your own, and then expert is null. Never credit an expert with something that isn't in what you were given. Each passage names its book. Credit an expert only for their own book. If a passage comes from anywhere else, you may use the idea, but then expert is null.
+- tips: exactly three things to do in ordinary moments next week, at most 25 words each, at least two of them for the focus. Each says exactly what to do or say. Start from the experts' tips and passages, in your own words, and name that expert exactly as listed. Only if nothing there fits is a tip your own, and then expert is null. Never credit an expert with something that isn't in what you were given. Each passage says whose it is in expert. If that is null, you may use the idea, but then expert is null.
 Fit everything to the child's age. Anything a baby plays with must be too big to fit in the mouth. Milestones that nobody has marked are unknown, not missing, so never suggest that a child is behind. Never suggest medicine or supplements, and never mention test results or weight. If something recorded sounds as though it needs a doctor, say so plainly in see_doctor. Otherwise see_doctor is null.`;
 
 const words = (n) => z.string().trim().min(1).max(n);
@@ -41,7 +41,7 @@ export async function writeWeek({ store, ask, now = new Date() }) {
   if (!kids.length || fits || next > +now) return;
   next = +now + 10 * 60_000;
   const since = (n) => localTime(new Date(+now - n * 864e5)), today = localTime(now).slice(0, 10), names = EXPERTS.map((e) => e.name);
-  const look = (q) => (NOTES ? findPassages(join(NOTES, 'library'), q, 5) : []);
+  const look = (q) => (NOTES ? findPassages(join(NOTES, 'library'), q, 5).map((p) => ({ ...p, expert: authorOf(p.book) })) : []);
   const about = kids.map((c) => {
     const all = store.updatesFor(EVERYONE, c.id).filter((u) => u.when >= since(14)), months = ageInMonths(c.birth_date);
     const show = ({ when, topic, text, amount }) => ({ when, topic, text, amount });
@@ -63,7 +63,7 @@ export async function writeWeek({ store, ask, now = new Date() }) {
   let page;
   try { page = await ask({ rules: RULES, shape, about: { today, children: about } }); } catch (e) { console.error('The weekly overview could not be written yet:', e.message.slice(0, 200)); return; }
   store.load();
-  store.data.week = { at: now.toISOString(), on: today, kids: page.children.map((x, n) => ({ id: kids[n].id, ...x, tips: x.tips.map((t) => ({ text: t.text, ...(t.expert ? { expert: t.expert } : {}) })) })) };
+  store.data.week = { at: now.toISOString(), on: today, kids: page.children.map((x, n) => ({ id: kids[n].id, ...x, tips: x.tips.map((t) => ({ text: t.text, ...([...about[n].expert_tips, ...about[n].book_passages].some((g) => g.expert === t.expert && t.expert) ? { expert: t.expert } : {}) })) })) };
   store.save();
   next = 0;
 }

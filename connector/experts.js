@@ -3,23 +3,29 @@
 // Add a tip only after reading the source. Families can keep their own copies of
 // the books in their private notes, where questions are looked up (library.js).
 export const EXPERTS = [
-  { name: 'Dr. Becky Kennedy, Good Inside', who: 'Clinical psychologist', helps_with: 'Behavior, limits, siblings, and repairing after a hard moment', site: 'goodinside.com', book: 'good-inside', leads: 'feelings, behavior and how to be with a child' },
+  { name: 'Dr. Becky Kennedy, Good Inside', who: 'Clinical psychologist', helps_with: 'Behavior, limits, siblings, and repairing after a hard moment', site: 'goodinside.com', book: 'good-inside', books: ['good-inside'], leads: 'feelings, behavior and how to be with a child' },
   // "leads" names the subject on which one expert is asked before the others.
-  { name: 'Alyssa Blask Campbell and Lauren Stauble, Tiny Humans, Big Emotions', who: 'Early childhood teachers', helps_with: 'Big feelings, hitting and biting, transitions and daycare', site: 'seedandsew.org' },
-  { name: 'Dr. Harvey Karp, The Happiest Toddler', who: 'Pediatrician', helps_with: 'Talking to an upset toddler, and preventing tantrums', site: 'happiestbaby.com' },
-  { name: 'Jamie Glowacki, Oh Crap! Potty Training', who: 'Social worker and potty training specialist', helps_with: 'Potty training, accidents, and children who hold their poop', site: 'jamieglowacki.com' },
-  { name: 'Taking Cara Babies', who: 'Cara Dumaplin, registered nurse and pediatric sleep consultant', helps_with: 'Sleep, naps and sleep regressions', site: 'takingcarababies.com' },
-  { name: 'Harvard Center on the Developing Child', who: 'University research center', helps_with: 'Play that builds the brain, by age', site: 'developingchild.harvard.edu' },
+  { name: 'Alyssa Blask Campbell and Lauren Stauble, Tiny Humans, Big Emotions', who: 'Early childhood teachers', helps_with: 'Big feelings, hitting and biting, transitions and daycare', site: 'seedandsew.org', books: ['tiny-humans-big-emotions'] },
+  { name: 'Dr. Harvey Karp, The Happiest Toddler', who: 'Pediatrician', helps_with: 'Talking to an upset toddler, and preventing tantrums', site: 'happiestbaby.com', books: ['harvey-karp'] },
+  { name: 'Jamie Glowacki, Oh Crap! Potty Training', who: 'Social worker and potty training specialist', helps_with: 'Potty training, accidents, and children who hold their poop', site: 'jamieglowacki.com', books: ['oh-crap-potty-training', 'oh-crap-pooping-solutions'] },
+  { name: 'Taking Cara Babies', who: 'Cara Dumaplin, registered nurse and pediatric sleep consultant', helps_with: 'Sleep, naps and sleep regressions', site: 'takingcarababies.com', org: true, also: ['Cara Dumaplin'] },
+  { name: 'Harvard Center on the Developing Child', who: 'University research center', helps_with: 'Play that builds the brain, by age', site: 'developingchild.harvard.edu', org: true, also: ['Harvard'] },
   { name: 'Janet Lansbury', who: 'Parenting author and teacher', helps_with: 'Independent play and respectful limits', site: 'janetlansbury.com' },
   { name: 'Susie Allison, Busy Toddler', who: 'Former teacher with a master’s in early childhood education', helps_with: 'Easy activities with things from around the house', site: 'busytoddler.com' },
-  { name: 'Solid Starts', who: 'Company that specializes in introducing solid food', helps_with: 'How to cut and serve each food at each age', site: 'solidstarts.com' },
-  { name: 'Dr. Nimali Fernando and Melanie Potock, Raising a Healthy, Happy Eater', who: 'Pediatrician and feeding therapist', helps_with: 'Picky eating and learning to eat', site: '' },
+  { name: 'Solid Starts', who: 'Company that specializes in introducing solid food', helps_with: 'How to cut and serve each food at each age', site: 'solidstarts.com', org: true, also: [] },
+  { name: 'Dr. Nimali Fernando and Melanie Potock, Raising a Healthy, Happy Eater', who: 'Pediatrician and feeding therapist', helps_with: 'Picky eating and learning to eat', site: '', books: ['raising-a-healthy-happy-eater'] },
   { name: 'Ellyn Satter', who: 'Dietitian and family therapist', helps_with: 'Who decides what at mealtimes', site: 'ellynsatterinstitute.org' },
-  { name: 'American Academy of Pediatrics', who: 'Pediatricians’ professional body', helps_with: 'Health and safety. This comes first if anyone disagrees', site: 'healthychildren.org' },
-  { name: 'American Veterinary Medical Association', who: 'Veterinarians’ professional body', helps_with: 'Pet health, and keeping children and dogs safe together', site: 'avma.org' },
-  { name: 'CDC', who: 'US public health agency', helps_with: 'Milestones by age, and foods for babies', site: 'cdc.gov' },
-  { name: 'Joanna Faber and Julie King, How to Talk So Little Kids Will Listen', who: 'Parenting authors and workshop leaders', helps_with: 'Getting cooperation, settling fights and praise, from two to seven', site: '' },
+  { name: 'American Academy of Pediatrics', who: 'Pediatricians’ professional body', helps_with: 'Health and safety. This comes first if anyone disagrees', site: 'healthychildren.org', org: true, also: ['AAP'] },
+  { name: 'American Veterinary Medical Association', who: 'Veterinarians’ professional body', helps_with: 'Pet health, and keeping children and dogs safe together', site: 'avma.org', org: true, also: ['AVMA'] },
+  { name: 'CDC', who: 'US public health agency', helps_with: 'Milestones by age, and foods for babies', site: 'cdc.gov', org: true, also: [] },
+  { name: 'Joanna Faber and Julie King, How to Talk So Little Kids Will Listen', who: 'Parenting authors and workshop leaders', helps_with: 'Getting cooperation, settling fights and praise, from two to seven', site: '', books: ['how-to-talk'] },
 ];
+// "books" are the folders and notes in the family's library that are this expert's own.
+// A passage from anywhere else is nobody's here, and is never credited to an expert.
+export const authorOf = (book) => EXPERTS.find((e) => e.books?.includes(book))?.name || null;
+// The ways an expert may be named in a sentence.
+export const callings = (e) => [...(e.org ? [e.name] : e.name.split(', ')[0].split(' and ').map((x) => x.split(' ').at(-1))), ...(e.also || [])];
+export const namesIn = (text) => EXPERTS.filter((e) => callings(e).some((x) => new RegExp(`(?<![\\p{L}])${x}(?![\\p{L}])`, 'u').test(text))).map((e) => e.name);
 // The only sites a question may be looked up on.
 export const SITES = [...new Set(EXPERTS.map((e) => e.site).filter(Boolean)), 'good-inside.simplecast.com'].flatMap((s) => [s, `www.${s}`]);
 
