@@ -16,6 +16,7 @@ import { limitedArgs } from './helper-agent.js';
 import { listen } from './listen.js';
 import { expected, forget, learn, putRight, safeFix, wordsIn } from './dictionary.js';
 import { onlyList, readOut } from './local-ai.js';
+import { cookText, cookWeek, writeCook } from './cook.js';
 import { checkMeals, EMERGENCY } from './rules.js';
 import { openStore } from './store.js';
 import { clashes, suitsAge } from './storytimes.js';
@@ -224,7 +225,7 @@ test('each person gets their own reminder, once a day, on their own phone', asyn
   await f.end();
 });
 
-const sorted = (x) => ({ entries: [], corrects: [], shopping: [], shopping_changes: [], measurements: [], allergies: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], milestones: [], pet_care: [], focus: [], ordered: [], daily_done: [], returned: [], answers_check_in: false, reminder: null, fixed_note: null, misheard: [], asks: null, question: null, ...x });
+const sorted = (x) => ({ entries: [], corrects: [], shopping: [], shopping_changes: [], measurements: [], allergies: [], weekly_topics: [], instructions: [], coming_up: [], cancels: [], milestones: [], pet_care: [], focus: [], cook_change: null, ordered: [], daily_done: [], returned: [], answers_check_in: false, reminder: null, fixed_note: null, misheard: [], asks: null, question: null, ...x });
 const entry = (children, topic, text, x) => ({ children, topic, text, amount: null, oz: null, stool: null, where: null, times: null, when: `${today}T00:00`, parents_only: false, ...x });
 const settle = () => new Promise((r) => setTimeout(r, 20));
 
@@ -993,5 +994,40 @@ test('a possible allergy said in the chat joins the list, and only a parent clea
   change = 'add'; await say(f.mom, 'Strawberries again'); assert.equal(leo(), 1);
   change = 'clear'; const gone = await say(f.mom, 'The doctor says he is not allergic'); assert.deepEqual([leo(), gone.saved[0].topic], [0, 'Allergy cleared']);
   await f.mom.web('/tell/undo', { id: gone.id }); assert.equal(leo(), 1);
+  await f.end();
+});
+
+test("the cook's message is written each week, checked, changed by talking and sent by a parent", async () => {
+  const at = (d) => new Date(`${d}T08:00`);
+  assert.deepEqual(['2027-01-01', '2027-01-03', '2027-01-04', '2027-01-07', '2027-01-08'].map((d) => cookWeek(at(d))), ['2027-01-04', '2027-01-04', '2027-01-04', '2027-01-04', '2027-01-11']);
+  const dish = (name, ...ingredients) => ({ name, note: null, ingredients: ingredients.length ? ingredients : ['Paneer'] });
+  const asked = [], replies = [];
+  const ask = async (q) => { if (q.about.family_notes) { asked.push(q.about); return q.shape.parse(replies.shift()); } return q.shape.parse('question' in q.about ? { kind: 'chat', answer: 'Ok.', used: [], sources: [] } : sorted({ cook_change: 'Swap the palak paneer for dal.' })); };
+  const f = await family(calendar, undefined, { ask }), now = new Date(), rules = 'Two dishes. Keep it mild.';
+  f.store.find('Leo').allergies.push('Peanuts');
+  await writeCook({ store: f.store, ask, now, rules: '' }); assert.equal(f.store.data.cook, undefined); // No notes about food, no message.
+  const good = { dishes: [dish('Palak paneer'), dish('Chicken curry', 'Chicken')], notes: ['Keep it mild.'], buy: ['Spinach', 'Chicken'] };
+  replies.push({ ...good, dishes: [dish('Chaat', 'Roasted peanuts')] }, { ...good, notes: ['Leo likes it soft.'] }, good);
+  await writeCook({ store: f.store, ask, now, rules });
+  assert.match(asked[1].this_was_wrong[0], /allergy/); assert.match(asked[2].this_was_wrong[0], /names Leo/);
+  assert.equal((await f.mom.state()).cook.text, 'Menu:\nPalak paneer\nChicken curry\n\nKeep it mild.\n\nTo buy:\nSpinach\nChicken');
+  assert.equal((await f.nanny.state()).cook, null);
+  await writeCook({ store: f.store, ask, now, rules }); assert.equal(asked.length, 3); // Once a week.
+  assert.equal((await f.nanny.web('/cook/sent', { done: '1' })).status, 404);
+  await f.mom.web('/cook/sent', { done: '1' }); assert.equal((await f.mom.state()).cook.sent.by, 'Mom');
+  await f.nanny.web('/ask', { text: 'Swap it' }); await settle(); assert.ok(!f.store.data.cook.change); // Only a parent changes it.
+  await f.mom.web('/ask', { text: 'Swap the palak paneer for dal' }); await settle();
+  const note = (await f.mom.state()).talk.at(-1);
+  assert.deepEqual([note.saved[0].topic, (await f.mom.state()).cook.changing], ['Cook', true]);
+  replies.push({ ...good, dishes: [dish('Dal', 'Moong dal'), good.dishes[1]] });
+  await writeCook({ store: f.store, ask, now, rules });
+  assert.equal(asked.at(-1).message_now.dishes[0].name, 'Palak paneer');
+  const after = (await f.mom.state()).cook; assert.ok(after.text.includes('Dal') && !after.changing && !after.sent); // A new message hasn't been sent yet.
+  await f.mom.web('/tell/undo', { id: note.id }); assert.ok((await f.mom.state()).cook.text.includes('Palak paneer'));
+  // Next week's doesn't repeat this one.
+  const later = new Date(+now + 7 * 864e5);
+  replies.push(good, { ...good, dishes: [dish('Aloo gobi', 'Potato')] });
+  await writeCook({ store: f.store, ask, now: later, rules });
+  assert.match(asked.at(-1).this_was_wrong[0], /last menu/); assert.equal(f.store.data.cook.past[0].dishes.length, 2);
   await f.end();
 });

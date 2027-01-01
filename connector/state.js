@@ -1,5 +1,6 @@
 // What one person's app shows. Everything here has already been limited to what
 // that person may see.
+import { cookText } from './cook.js';
 import { createHash } from 'node:crypto';
 import * as z from 'zod/v4';
 import { calmFor } from './calm.js';
@@ -57,6 +58,7 @@ export function stateFor(store, person) {
           ...(made.milestones || []).filter((m) => m.child === c.id).map((m) => ({ children: [c.id], topic: 'Milestone', text: t(milestoneText(m.id)), status: c.milestones?.[m.id]?.status || 'not marked' })),
         ]),
         ...coming.filter((x) => has(made.coming, x.id)).map((x) => ({ ...soon(x), topic: 'Coming up', text: t(x.what) })),
+        ...(own ? made.cook || [] : []).map((x) => ({ topic: 'Cook', text: `Cook’s message: ${x.text}` })),
         ...(made.changed || []).map((x) => ({ topic: 'List changed', text: t(x.removed ? x.before.item : (store.data.shopping || []).find((y) => y.id === x.before.id)?.item || x.before.item) })),
         ...(store.data.shopping || []).filter((x) => has(made.shopping, x.id)).map((x) => ({ topic: 'To order', text: t(x.item) })),
         ...(store.data.shopping || []).filter((x) => has(made.ordered, x.id)).map((x) => ({ topic: 'Ordered', text: t(x.item) })),
@@ -90,6 +92,7 @@ export function stateFor(store, person) {
     today, check_in: checkInDue(store, person) ? checkInEvery(person) : null,
     coming: coming.map(soon), calm: calmFor(today, person.language === 'Spanish'),
     week: store.data.week && { on: store.data.week.on, kids: store.data.week.kids.filter((k) => store.child(k.id)).map((k) => ({ id: k.id, went: k.went.map(t), focus: { title: t(k.focus.title), why: t(k.focus.why) }, tips: k.tips.map((x) => ({ text: t(x.text), expert: x.expert })), see_doctor: t(k.see_doctor) })) },
+    cook: parent && store.data.cook ? { week: store.data.cook.week, text: cookText(store.data.cook), sent: store.data.cook.sent && { by: store.data.cook.sent.by, at: localTime(new Date(store.data.cook.sent.at)) }, changing: !!store.data.cook.change } : null,
     shopping: store.shopping().needed.map(need), got: store.shopping().ordered.filter((x) => x.ordered_at > new Date(Date.now() - 864e5).toISOString()).map((x) => ({ id: x.id, item: t(x.item), by: x.ordered_by })),
     experts: EXPERTS.map((e) => ({ name: e.name, who: t(e.who), helps_with: t(e.helps_with), site: e.site })),
     children: store.data.children.map((c) => {

@@ -68,6 +68,9 @@ Milestones
 Shopping changes
 - When someone changes or takes off something already on the shopping list, such as "make that two dozen eggs" or "we don't need wipes after all", give its id here. Set only what changes and use null for the rest. Don't also add it again.
 
+Cook
+- cook_change is only for a parent who says what the cook should make, or asks for a change to the cook's menu, shopping or message, such as "swap the egg curry for dal". Write all of it as one plain request in English, correcting misheard dishes. cook_menu is what the message says now. Don't put it in shopping, entries or asks as well. Otherwise null.
+
 Ordered
 - Only when someone says that they have ordered or bought something on the shopping list. Give the ids of those items.
 
@@ -111,6 +114,7 @@ function shapeFor(store) {
     milestones: z.array(z.object({ child: z.enum(names), id: z.string(), status: z.enum(STATUSES) })).max(20),
     focus: z.array(z.object({ child: z.enum(names), text: text(300) })).max(6),
     shopping_changes: z.array(z.object({ id: z.string(), item: text(120).nullable(), details: z.string().max(120).nullable(), list: z.enum(LISTS).nullable(), urgent: z.boolean().nullable(), remove: z.boolean() })).max(20),
+    cook_change: z.string().max(600).nullable(),
     ordered: z.array(z.string()).max(50),
     reminder: z.object({ time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/), days: z.array(z.number().int().min(0).max(6)).max(7).nullable() }).nullable(),
     daily_done: z.array(z.string()).max(20),
@@ -196,6 +200,11 @@ function apply(store, person, note, sorted) {
       (store.find(x.child).care ||= []).push(c);
       made.care.push(c.id);
     }
+    if (sorted.cook_change?.trim() && store.data.cook) {
+      const { change, ...before } = store.data.cook;
+      made.cook = [{ id: newId(), text: [change?.text, sorted.cook_change.trim()].filter(Boolean).join(' Then: '), before: store.data.cook }];
+      store.data.cook = { ...before, change: { id: made.cook[0].id, text: made.cook[0].text } };
+    }
     for (const x of sorted.focus) {
       const c = store.find(x.child);
       made.focus.push({ child: c.id, before: c.focus || null });
@@ -225,7 +234,8 @@ export function undoNote(store, person, id) {
   const note = notesFor(store, person).find((n) => n.id === id && n.status === 'done');
   if (!note) return false;
   const d = store.data;
-  const { updates, shopping, growth, topics, corrected, care = [], ordered = [], coming = [], cancelled = [], milestones = [], pets = [], focus = [], changed = [], daily = [], returned = [], learned = [], allergies = [], reminder } = note.made;
+  const { updates, shopping, growth, topics, corrected, care = [], ordered = [], coming = [], cancelled = [], milestones = [], pets = [], focus = [], changed = [], daily = [], returned = [], learned = [], allergies = [], cook, reminder } = note.made;
+  if (cook?.length && d.cook?.week === cook[0].before.week) d.cook = cook[0].before;
   d.updates = [...d.updates.filter((u) => !(updates.includes(u.id) && u.by_id === person.id)), ...corrected];
   d.shopping = (d.shopping || []).filter((x) => x.ordered_at || !shopping.includes(x.id));
   for (const { before, removed } of changed.toReversed()) {
@@ -303,6 +313,7 @@ export async function sortNotes({ store, ask, now = () => Date.now() }) {
           already_coming_up: store.comingUp(person, localTime().slice(0, 10)).map(({ id, child_ids, what, start, arrive_by, where }) => ({ id, children: child_ids.map((c) => store.named(c)), what, start, arrive_by, where })),
           ...(note.chat && checkInDue(store, person) ? { our_check_in_question: 'How were the kids, and how are you feeling?' } : {}),
           daily_reminders: kids.flatMap((c) => store.dailyFor(person, c).filter((x) => x.done?.date !== localTime().slice(0, 10)).map((x) => ({ id: x.id, child: c.name, text: x.text, details: x.details }))),
+          ...(person.role === 'parent' && store.data.cook ? { cook_menu: store.data.cook.dishes.map((x) => x.name) } : {}),
           library_books: store.loans().map(({ id, title, author }) => ({ id, title, author })),
           ...(note.shopping ? { on_the_shopping_page: true } : {}),
           shopping_list: store.shopping().needed.map(({ id, item, details, list }) => ({ id, item, details, list })),

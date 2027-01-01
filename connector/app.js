@@ -1,4 +1,5 @@
 // Decides who is asking, then sends them to the agent tools or the family's pages.
+import { writeCook } from './cook.js';
 import { count } from './usage.js';
 import { expected, forget, languageOf, putRight, saveWord, wordsIn } from './dictionary.js';
 import { createHash } from 'node:crypto';
@@ -32,7 +33,7 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
   const mcp = createMcpHandler(({ authInfo }) => buildServer({ store, get, person: authInfo.extra.person, pageUrl: (c) => `${base}/week/${c.id}`, joinUrl: (code) => `${base}/join#${code}` }));
   const send = (body, status = 200, headers = {}) => new Response(body, { status, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'referrer-policy': 'same-origin', 'x-content-type-options': 'nosniff', 'content-security-policy': CSP, ...(home.protocol === 'https:' ? { 'strict-transport-security': 'max-age=31536000' } : {}), ...headers } });
   // Answers don't hold up the translations, or the other way round.
-  const sort = () => { if (ask) sortNotes({ store, ask }).then(() => Promise.all([answerQuestions({ store, ask }), translateNew({ store, ask })])).catch((e) => console.error('Sorting failed:', e.message)); };
+  const sort = () => { if (ask) sortNotes({ store, ask }).then(() => Promise.all([answerQuestions({ store, ask }), translateNew({ store, ask }), writeCook({ store, ask })])).catch((e) => console.error('Sorting failed:', e.message)); };
   // Enough for any day, and a stop if something goes wrong on a phone.
   const tooMany = (person) => notesFor(store, person).filter((n) => n.at > new Date(Date.now() - 864e5).toISOString()).length >= 60;
   const phoneKey = (req) => req.headers.get('cookie')?.match(/(?:^|; )ve=([\w-]+)/)?.[1];
@@ -164,6 +165,11 @@ export function createApp({ store, base, get, send: deliver, ask, hear }) {
       if (url.pathname === '/returned') store.markReturned(person, form.getAll('id').map(String));
       if (url.pathname === '/love') store.love(id, String(form.get('title')));
       if (url.pathname === '/pet-care') for (const p of store.data.pets || []) { const x = p.care.find((y) => y.id === id); if (x) store.petCare(person, p, { item: x.item, done_on: date }); }
+      return send(null, 204);
+    }
+    if (url.pathname === '/cook/sent' && person.role === 'parent' && req.method === 'POST') {
+      const done = (await req.formData()).get('done') === '1', c = store.data.cook;
+      if (c) { if (done) { c.sent = { by: person.name, at: new Date().toISOString() }; count(store, person, 'checks'); } else delete c.sent; store.save(); }
       return send(null, 204);
     }
     if (url.pathname === '/dictionary/remove' && person.role === 'parent' && req.method === 'POST') {

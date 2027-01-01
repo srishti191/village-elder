@@ -1,6 +1,7 @@
 // Runs on this computer only. See README.md before putting it online.
 import { createApp } from './app.js';
 import { BASE, PORT, STORE } from './config.js';
+import { writeCook } from './cook.js';
 import { answerQuestions } from './elder.js';
 import { listen } from './listen.js';
 import { askClaude, transcribe } from './local-ai.js';
@@ -22,6 +23,7 @@ const jobs = {
   'Story times': () => refreshStoryTimes({ store }),
   "Today's pages": () => writeToday({ store, ask: askClaude }),
   'Weekly overview': () => writeWeek({ store, ask: askClaude }),
+  "Cook's message": () => writeCook({ store, ask: askClaude }),
   Mail: () => readMail({ store, ask: askClaude }),
   Translating: () => translateNew({ store, ask: askClaude }),
   'Weekly summaries': () => sendWeekly({ store, base: BASE, ask: askClaude }),
